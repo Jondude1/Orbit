@@ -1,0 +1,94 @@
+package com.jondude1.orbit.data.db
+
+import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.jondude1.orbit.data.Season
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.json.JSONObject
+import java.io.File
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Ideas saved by release 1 must open unchanged after the update. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
+class DatabaseUpgradeTest {
+    private val name = "upgrade-test.db"
+
+    /**
+     * Builds a database exactly as release 1 left it, from the shape saved
+     * in app/schemas (what Room's own test helper does on a device).
+     */
+    private fun createVersion(version: Int): SQLiteDatabase {
+        val schema = File("schemas/${OrbitDatabase::class.java.name}/$version.json")
+        val db = JSONObject(schema.readText()).getJSONObject("database")
+        val file = ApplicationProvider.getApplicationContext<android.content.Context>().getDatabasePath(name)
+        file.parentFile?.mkdirs()
+        file.delete()
+        val sql = SQLiteDatabase.openOrCreateDatabase(file, null)
+        val entities = db.getJSONArray("entities")
+        for (i in 0 until entities.length()) {
+            val e = entities.getJSONObject(i)
+            val table = e.getString("tableName")
+            sql.execSQL(e.getString("createSql").replace("\${TABLE_NAME}", table))
+            val indices = e.optJSONArray("indices") ?: continue
+            for (j in 0 until indices.length()) {
+                sql.execSQL(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table))
+            }
+        }
+        val setup = db.getJSONArray("setupQueries")
+        for (i in 0 until setup.length()) sql.execSQL(setup.getString(i))
+        sql.version = version
+        return sql
+    }
+
+    @Test fun releaseOneDatabaseOpensWithEverythingKept() {
+        createVersion(1).apply {
+            insert("thoughts", null, ContentValues().apply {
+                put("id", 7L); put("text", "Shelf in the hall\nbig one"); put("kind", "BUILD"); put("spark", 3)
+                put("status", "ORBITING"); put("next_step", "measure"); put("notes", "n"); put("tags_json", "[\"wood\"]")
+                put("created_at", 1L); put("updated_at", 2L); put("surface_at", 3L); put("interval_days", 7)
+                put("surfaced_count", 1); put("last_surfaced_at", 4L); put("spec", ""); put("repo_url", "")
+                put("size", "PROJECT"); put("place", "Hall")
+            })
+            insert("parts", null, ContentValues().apply {
+                put("id", "p1"); put("thought_id", 7L); put("position", 0); put("name", "Boards"); put("quantity", 3)
+                put("cost_cents", 1299L); put("cost_date", 5L); put("owned", 0); put("store", "Lowe's")
+            })
+            insert("steps", null, ContentValues().apply {
+                put("id", "s1"); put("thought_id", 7L); put("position", 0); put("text", "Cut"); put("done", 1)
+            })
+            insert("meta", null, ContentValues().apply { put("key", "legacy_json_import"); put("value", "done") })
+            close()
+        }
+
+        // Opening with the current app runs the upgrade, and Room checks the result matches today's tables.
+        val db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), OrbitDatabase::class.java, name)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val t = runBlocking { db.dao().loadAll() }.single().toThought()
+            assertEquals("Shelf in the hall\nbig one", t.text)
+            assertEquals(listOf("wood"), t.tags)
+            assertEquals("Hall", t.place)
+            assertEquals(1299L, t.parts.single().costCents)
+            assertFalse(t.parts.single().suggested)
+            assertTrue(t.steps.single().done)
+            // New fields start empty.
+            assertEquals(Season.NONE, t.season)
+            assertEquals(0, t.repeatDays)
+            assertTrue(t.tools.isEmpty() && t.toPrint.isEmpty() && t.questions.isEmpty())
+            assertEquals("", t.aiSource)
+            assertEquals("done", runBlocking { db.dao().meta("legacy_json_import") })
+        } finally {
+            db.close()
+        }
+    }
+}

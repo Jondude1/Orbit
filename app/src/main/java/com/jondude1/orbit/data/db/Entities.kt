@@ -27,6 +27,16 @@ data class ThoughtEntity(
     @ColumnInfo(name = "repo_url") val repoUrl: String,
     val size: String,
     val place: String,
+    // ---- Added in database version 2 ----
+    @ColumnInfo(name = "tools_json", defaultValue = "'[]'") val toolsJson: String = "[]",
+    @ColumnInfo(name = "print_json", defaultValue = "'[]'") val printJson: String = "[]",
+    @ColumnInfo(name = "questions_json", defaultValue = "'[]'") val questionsJson: String = "[]",
+    @ColumnInfo(name = "ai_source", defaultValue = "''") val aiSource: String = "",
+    @ColumnInfo(name = "rest_note", defaultValue = "''") val restNote: String = "",
+    @ColumnInfo(name = "rested_at", defaultValue = "0") val restedAt: Long = 0L,
+    @ColumnInfo(defaultValue = "'NONE'") val season: String = "NONE",
+    @ColumnInfo(name = "repeat_days", defaultValue = "0") val repeatDays: Int = 0,
+    @ColumnInfo(name = "last_done_at", defaultValue = "0") val lastDoneAt: Long = 0L,
 )
 
 @Entity(
@@ -49,6 +59,7 @@ data class PartEntity(
     @ColumnInfo(name = "cost_date") val costDate: Long,
     val owned: Boolean,
     val store: String,
+    @ColumnInfo(defaultValue = "0") val suggested: Boolean = false,
 )
 
 @Entity(
@@ -67,6 +78,7 @@ data class StepEntity(
     val position: Int,
     val text: String,
     val done: Boolean,
+    @ColumnInfo(defaultValue = "0") val suggested: Boolean = false,
 )
 
 @Entity(

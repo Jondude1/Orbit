@@ -70,6 +70,39 @@ object PhotoStore {
         m
     }
 
+    /** Saves a drawn picture (a sketch) the same way as a photo. */
+    suspend fun saveBitmap(b: Bitmap): Media = withContext(Dispatchers.IO) {
+        val m = Media(fileName = "${newId()}.jpg", width = b.width, height = b.height, createdAt = System.currentTimeMillis())
+        File(dir, m.fileName).outputStream().use { out ->
+            if (!b.compress(Bitmap.CompressFormat.JPEG, 92, out)) throw IOException("Couldn't save the sketch")
+        }
+        m
+    }
+
+    /**
+     * Smaller JPEG copies for AI to look at: at most [maxCount] pictures with
+     * the long edge at [maxEdge], so a request stays small on a home network.
+     */
+    suspend fun forAi(photos: List<Media>, maxEdge: Int = 1280, maxCount: Int = 4): List<ByteArray> =
+        withContext(Dispatchers.IO) {
+            photos.takeLast(maxCount).mapNotNull { m ->
+                val f = file(m)
+                if (!f.exists()) return@mapNotNull null
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(f.path, bounds)
+                val opts = BitmapFactory.Options().apply { inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, maxEdge) }
+                val bmp = BitmapFactory.decodeFile(f.path, opts) ?: return@mapNotNull null
+                val small = scaleAndRotate(bmp, maxEdge, 0)
+                val bytes = java.io.ByteArrayOutputStream().use { out ->
+                    small.compress(Bitmap.CompressFormat.JPEG, 80, out)
+                    out.toByteArray()
+                }
+                if (small !== bmp) small.recycle()
+                bmp.recycle()
+                bytes
+            }
+        }
+
     /** Deletes photo files nothing points at any more, once they're a day old (so undo still works). */
     fun cleanUp(referenced: Set<String>, now: Long = System.currentTimeMillis()) {
         if (!::dir.isInitialized) return

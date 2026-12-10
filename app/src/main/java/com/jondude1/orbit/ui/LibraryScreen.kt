@@ -46,6 +46,7 @@ private enum class Filter(val label: String, val test: (Thought) -> Boolean) {
     ACTIVE("In motion", { it.status == Status.ACTIVE }),
     DONE("Done", { it.status == Status.DONE }),
     RELEASED("Let go", { it.status == Status.RELEASED }),
+    NOT_HERE("Not here", { it.status == Status.NOT_HERE }),
     ALL("Everything", { true }),
 }
 

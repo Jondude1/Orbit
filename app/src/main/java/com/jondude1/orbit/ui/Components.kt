@@ -175,8 +175,9 @@ fun metaText(t: Thought): String = when (t.status) {
     Status.INBOX -> "new · back ${Orbit.whenText(t.surfaceAt)}"
     Status.ORBITING -> "back ${Orbit.whenText(t.surfaceAt)}"
     Status.ACTIVE -> if (t.nextStep.isNotBlank()) "next: ${t.nextStep}" else "in motion"
-    Status.DONE -> "done"
-    Status.RELEASED -> "let go"
+    Status.DONE -> if (t.restNote.isNotBlank()) "done · ${t.restNote}" else "done"
+    Status.RELEASED -> if (t.restNote.isNotBlank()) "let go · ${t.restNote}" else "let go"
+    Status.NOT_HERE -> if (t.restNote.isNotBlank()) "not here · ${t.restNote}" else "not here"
 }
 
 @Composable
@@ -237,9 +238,11 @@ fun CaptureBox(
     autoFocus: Boolean = false,
     startWithVoice: Boolean = false,
     minLines: Int = 4,
+    initialImages: List<android.net.Uri> = emptyList(),
     onSaved: (Thought) -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf(initialText) }
+    val pics = rememberCapturePictures(initialImages)
     var kindName by rememberSaveable { mutableStateOf(Kind.THOUGHT.name) }
     var spark by rememberSaveable { mutableIntStateOf(1) }
     val kind = Kind.from(kindName)
@@ -249,11 +252,15 @@ fun CaptureBox(
         text = if (text.isBlank()) heard else text.trimEnd() + " " + heard
     }
 
+    val canSave = (text.isNotBlank() || pics.photos.isNotEmpty()) && !pics.busy
+
     fun save() {
-        if (text.isBlank()) return
-        val t = ThoughtStore.capture(text, kind, spark)
+        if (!canSave) return
+        val words = text.ifBlank { if (pics.anyPhoto) "Photo idea" else "Sketch" }
+        val t = ThoughtStore.capture(words, kind, spark, pics.photos)
         text = ""
         spark = 1
+        pics.clear()
         onSaved(t)
     }
 
@@ -286,7 +293,9 @@ fun CaptureBox(
                     } else false
                 },
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
+        CapturePictureRow(pics)
+        Spacer(Modifier.height(8.dp))
         KindChips(kind) { kindName = it.name }
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -296,7 +305,7 @@ fun CaptureBox(
                 Icon(Icons.Rounded.Mic, contentDescription = "Speak a thought")
             }
             Spacer(Modifier.width(10.dp))
-            Button(onClick = { save() }, enabled = text.isNotBlank(), modifier = Modifier.height(48.dp)) {
+            Button(onClick = { save() }, enabled = canSave, modifier = Modifier.height(48.dp)) {
                 Text("Catch it", fontWeight = FontWeight.SemiBold)
             }
         }

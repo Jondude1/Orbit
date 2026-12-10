@@ -16,12 +16,11 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,12 +41,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
-import com.jondude1.orbit.builder.AppNames
 import com.jondude1.orbit.builder.BuildSetup
-import com.jondude1.orbit.builder.RepoMaker
+import com.jondude1.orbit.builder.Handoff
 import com.jondude1.orbit.builder.SpecWriter
-import com.jondude1.orbit.builder.Starter
 import com.jondude1.orbit.data.Kind
 import com.jondude1.orbit.data.Status
 import com.jondude1.orbit.data.Thought
@@ -59,15 +58,9 @@ import kotlinx.coroutines.withContext
 /** Jumps to Settings (closing any open editor). Provided by the app shell. */
 val LocalOpenSettings = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
 
-/** Prompt to paste into Claude Code once the repo exists. */
-fun buildPrompt(repoUrl: String): String =
-    "Clone $repoUrl and build the app described in SPEC.md, following CLAUDE.md. " +
-        "Start with the MVP features and the first three build steps. Push to main and keep going until the " +
-        "GitHub Actions build passes and the release has an APK."
-
 /**
- * Idea → spec → GitHub repo. Lives in the thought editor.
- * [onNeedSetup] takes the person to Settings when keys are missing.
+ * Idea → spec → hand-off for a repo. Lives in the thought editor.
+ * [onNeedSetup] takes the person to Settings when the hub address is missing.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -80,11 +73,11 @@ fun BuildPanel(t: Thought, onNeedSetup: (() -> Unit)?) {
 
     var spec by remember(t.id) { mutableStateOf(t.spec) }
     var writing by remember(t.id) { mutableStateOf(false) }
-    var creating by remember(t.id) { mutableStateOf(false) }
     var error by remember(t.id) { mutableStateOf<String?>(null) }
     var confirmRewrite by remember(t.id) { mutableStateOf(false) }
     var repoName by remember(t.id) { mutableStateOf("") }
-    var starter by remember(t.id) { mutableStateOf(if (t.kind == Kind.APP) Starter.ANDROID else Starter.SPEC_ONLY) }
+    var linkText by remember(t.id) { mutableStateOf("") }
+    var linkError by remember(t.id) { mutableStateOf<String?>(null) }
 
     fun writeSpec() {
         if (writing) return
@@ -105,26 +98,21 @@ fun BuildPanel(t: Thought, onNeedSetup: (() -> Unit)?) {
         }
     }
 
-    fun createRepo(names: AppNames) {
-        if (creating) return
-        error = null
-        creating = true
-        scope.launch {
-            try {
-                val url = withContext(Dispatchers.IO) { RepoMaker.create(context, names, spec, starter) }
-                ThoughtStore.update(t.id) {
-                    it.copy(
-                        repoUrl = url,
-                        status = Status.ACTIVE,
-                        nextStep = it.nextStep.ifBlank { "Open Claude Code on ${names.repo} and paste the build prompt" },
-                        notes = (it.notes.trimEnd() + "\n\nRepo: $url").trim(),
-                    )
-                }
-            } catch (e: Exception) {
-                error = e.message ?: "Couldn't create the repo"
-            } finally {
-                creating = false
-            }
+    fun saveLink(repoName: String) {
+        val url = Handoff.repoUrl(linkText)
+        if (url == null) {
+            linkError = "That doesn't look like a GitHub repo link, like https://github.com/you/$repoName"
+            return
+        }
+        linkError = null
+        linkText = ""
+        ThoughtStore.update(t.id) {
+            it.copy(
+                repoUrl = url,
+                status = Status.ACTIVE,
+                nextStep = it.nextStep.ifBlank { "Open Claude Code on ${url.substringAfterLast('/')} and paste the build prompt" },
+                notes = (it.notes.trimEnd() + "\n\nRepo: $url").trim(),
+            )
         }
     }
 
@@ -134,15 +122,15 @@ fun BuildPanel(t: Thought, onNeedSetup: (() -> Unit)?) {
 
             if (spec.isBlank()) {
                 Text(
-                    "Turn this into a one-page spec, then a GitHub repo with a self-updating starter app, ready for Claude Code.",
+                    "Turn this into a one-page spec, then hand it over to have its GitHub repo made.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(12.dp))
                 if (writing) {
-                    Working("Writing the spec with ${cfg.provider.label}…")
+                    Working("Writing the spec on the Nexus hub…")
                 } else if (!cfg.aiReady) {
-                    SetupHint("Add a Claude API key or your local AI in Settings → Build first.", onNeedSetup)
+                    SetupHint("Add the Nexus hub's address in Settings first.", onNeedSetup)
                 } else {
                     Button(onClick = { writeSpec() }) {
                         Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(18.dp))
@@ -184,38 +172,65 @@ fun BuildPanel(t: Thought, onNeedSetup: (() -> Unit)?) {
 
                 Spacer(Modifier.height(16.dp))
                 if (t.repoUrl.isNotBlank()) {
-                    RepoDone(t.repoUrl, onOpen = { uri.openUri(it) }, onCopy = { clipboard.setText(AnnotatedString(it)) })
+                    RepoDone(
+                        t.repoUrl,
+                        onOpen = { uri.openUri(it) },
+                        onCopy = { clipboard.setText(AnnotatedString(it)) },
+                        onChange = { linkText = t.repoUrl; ThoughtStore.update(t.id) { it.copy(repoUrl = "") } },
+                    )
                 } else {
                     val suggested = SpecWriter.nameFrom(spec) ?: t.title.take(40)
                     val nameText = repoName.ifBlank { suggested }
-                    val names = AppNames.from(nameText)
-                    Text("Make the repo", style = MaterialTheme.typography.titleSmall)
+                    val repo = SpecWriter.repoName(nameText)
+                    val handoff = Handoff.prompt(repo, spec, androidApp = t.kind == Kind.APP)
+                    var copied by remember(t.id, handoff) { mutableStateOf(false) }
+                    Text("Hand it over", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Orbit doesn't make repos itself. Copy the hand-off for whoever makes your repos, like Helios or Claude Code, then paste the repo's link here.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = nameText,
                         onValueChange = { repoName = it },
                         label = { Text("App name") },
-                        supportingText = { Text("github.com/…/${names.repo} · public, so the app can update itself") },
+                        supportingText = { Text("Repo: $repo") },
                         singleLine = true,
-                        enabled = !creating,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(8.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Starter.entries.forEach { s ->
-                            FilterChip(selected = starter == s, onClick = { starter = s }, label = { Text(s.label) }, enabled = !creating)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { clipboard.setText(AnnotatedString(handoff)); copied = true }) {
+                            Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                            Text(if (copied) "Copied" else "Copy hand-off")
+                        }
+                        OutlinedButton(onClick = {
+                            context.startActivity(Intent.createChooser(
+                                Intent(Intent.ACTION_SEND).setType("text/plain")
+                                    .putExtra(Intent.EXTRA_SUBJECT, "New repo: $repo")
+                                    .putExtra(Intent.EXTRA_TEXT, handoff),
+                                "Hand over the spec",
+                            ))
+                        }) {
+                            Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Share hand-off")
                         }
                     }
-                    Text(starter.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(12.dp))
-                    when {
-                        creating -> Working("Creating ${names.repo} on GitHub…")
-                        !cfg.githubReady -> SetupHint("Add a GitHub token in Settings → Build to create repos.", onNeedSetup)
-                        else -> Button(onClick = { createRepo(names) }, enabled = nameText.isNotBlank()) {
-                            Icon(Icons.Rounded.RocketLaunch, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Create GitHub repo")
-                        }
+                    OutlinedTextField(
+                        value = linkText,
+                        onValueChange = { linkText = it; linkError = null },
+                        label = { Text("Repo link, once it's made") },
+                        placeholder = { Text("https://github.com/you/$repo") },
+                        isError = linkError != null,
+                        supportingText = linkError?.let { msg -> @Composable { Text(msg) } },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = { saveLink(repo) }, enabled = linkText.isNotBlank()) {
+                        Icon(Icons.Rounded.Link, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Save link")
                     }
                 }
             }
@@ -240,19 +255,19 @@ fun BuildPanel(t: Thought, onNeedSetup: (() -> Unit)?) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RepoDone(url: String, onOpen: (String) -> Unit, onCopy: (String) -> Unit) {
+private fun RepoDone(url: String, onOpen: (String) -> Unit, onCopy: (String) -> Unit, onChange: () -> Unit) {
     var copied by remember(url) { mutableStateOf(false) }
     Text("Repo ready", style = MaterialTheme.typography.titleSmall)
     Text(url.removePrefix("https://"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
     Spacer(Modifier.height(4.dp))
     Text(
-        "Next: open Claude Code, paste the build prompt, and the first push publishes an APK you install once. After that it updates itself.",
+        "Next: paste the build prompt into Claude Code. The first release has an APK you install once, and after that it updates itself.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Spacer(Modifier.height(10.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { onCopy(buildPrompt(url)); copied = true }) {
+        Button(onClick = { onCopy(Handoff.buildPrompt(url)); copied = true }) {
             Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
             Text(if (copied) "Copied" else "Copy build prompt")
         }
@@ -260,6 +275,7 @@ private fun RepoDone(url: String, onOpen: (String) -> Unit, onCopy: (String) -> 
             Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Open repo")
         }
         OutlinedButton(onClick = { onOpen("$url/releases") }) { Text("Releases") }
+        TextButton(onClick = onChange) { Text("Change link") }
     }
 }
 
@@ -277,6 +293,6 @@ private fun SetupHint(text: String, onNeedSetup: (() -> Unit)?) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (onNeedSetup != null) {
         Spacer(Modifier.height(6.dp))
-        OutlinedButton(onClick = onNeedSetup) { Text("Open Build settings") }
+        OutlinedButton(onClick = onNeedSetup) { Text("Open settings") }
     }
 }

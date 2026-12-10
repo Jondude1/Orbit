@@ -61,6 +61,7 @@ fun ThoughtEditor(id: Long, modifier: Modifier = Modifier, onClose: (() -> Unit)
     var notes by remember(id) { mutableStateOf(t.notes) }
     var tags by remember(id) { mutableStateOf(t.tags.joinToString(", ")) }
     var confirmDelete by remember(id) { mutableStateOf(false) }
+    var resting by remember(id) { mutableStateOf<Status?>(null) }
 
     Column(modifier.verticalScroll(rememberScrollState()).padding(24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -103,10 +104,20 @@ fun ThoughtEditor(id: Long, modifier: Modifier = Modifier, onClose: (() -> Unit)
             Status.entries.forEach { s ->
                 FilterChip(
                     selected = t.status == s,
-                    onClick = { ThoughtStore.setStatus(id, s) },
+                    onClick = {
+                        if (s in RestStatuses && t.status != s) resting = s else if (s !in RestStatuses) ThoughtStore.setStatus(id, s)
+                    },
                     label = { Text(s.label) },
                 )
             }
+        }
+        if (t.status in RestStatuses && t.restNote.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Why: ${t.restNote}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (t.status == Status.INBOX || t.status == Status.ORBITING) {
             Spacer(Modifier.height(6.dp))
@@ -160,6 +171,8 @@ fun ThoughtEditor(id: Long, modifier: Modifier = Modifier, onClose: (() -> Unit)
         Spacer(Modifier.height(24.dp))
     }
 
+    resting?.let { s -> RestDialog(t, s, onDismiss = { resting = null }) }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -175,7 +188,7 @@ fun ThoughtEditor(id: Long, modifier: Modifier = Modifier, onClose: (() -> Unit)
             dismissButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    ThoughtStore.letGo(id)
+                    resting = Status.RELEASED
                 }) { Text("Let go instead") }
             },
         )

@@ -31,7 +31,10 @@ enum class Status(val label: String) {
     ORBITING("Orbiting"),
     ACTIVE("In motion"),
     DONE("Done"),
-    RELEASED("Let go");
+    RELEASED("Let go"),
+
+    /** A fine idea, just not for this house or this spot. */
+    NOT_HERE("Not here");
 
     companion object {
         fun from(s: String?): Status = entries.firstOrNull { it.name == s } ?: INBOX
@@ -69,6 +72,22 @@ data class Thought(
     val parts: List<Part> = emptyList(),
     val steps: List<Step> = emptyList(),
     val photos: List<Media> = emptyList(),
+    /** Tools the job needs (from Expand or typed). */
+    val tools: List<String> = emptyList(),
+    /** Things worth 3D printing for it. */
+    val toPrint: List<String> = emptyList(),
+    /** What AI couldn't answer and wants the person to decide. */
+    val questions: List<String> = emptyList(),
+    /** Which AI last filled the card in, e.g. "Nexus · qwen2.5" or "Claude". */
+    val aiSource: String = "",
+    /** The one line on why it was finished, let go or put aside. */
+    val restNote: String = "",
+    val restedAt: Long = 0L,
+    /** Comes back when this season starts. */
+    val season: Season = Season.NONE,
+    /** Maintenance: after it's done, come back this many days later (0 = once). */
+    val repeatDays: Int = 0,
+    val lastDoneAt: Long = 0L,
 ) {
     val title: String
         get() = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
@@ -91,6 +110,12 @@ data class Thought(
     /** True when the card has anything on its physical side worth showing. */
     val hasPhysical: Boolean
         get() = kind.physical || place.isNotBlank() || parts.isNotEmpty() || steps.isNotEmpty() || photos.isNotEmpty()
+
+    /** True for upkeep that comes back after it's done, like a furnace filter. */
+    val repeats: Boolean get() = repeatDays > 0
+
+    /** AI additions still waiting to be accepted. */
+    val suggestionCount: Int get() = parts.count { it.suggested } + steps.count { it.suggested }
 
     val isOpen: Boolean
         get() = status == Status.INBOX || status == Status.ORBITING || status == Status.ACTIVE
@@ -117,6 +142,15 @@ data class Thought(
         put("parts", JSONArray().apply { parts.forEach { put(it.toJson()) } })
         put("steps", JSONArray().apply { steps.forEach { put(it.toJson()) } })
         put("photos", JSONArray().apply { photos.forEach { put(it.toJson()) } })
+        put("tools", JSONArray(tools))
+        put("toPrint", JSONArray(toPrint))
+        put("questions", JSONArray(questions))
+        put("aiSource", aiSource)
+        put("restNote", restNote)
+        put("restedAt", restedAt)
+        put("season", season.name)
+        put("repeatDays", repeatDays)
+        put("lastDoneAt", lastDoneAt)
     }
 
     companion object {
@@ -148,6 +182,15 @@ data class Thought(
                 parts = o.optJSONArray("parts").mapObjects(Part::fromJson),
                 steps = o.optJSONArray("steps").mapObjects(Step::fromJson),
                 photos = o.optJSONArray("photos").mapObjects(Media::fromJson).filter { it.fileName.isNotBlank() },
+                tools = o.optJSONArray("tools").strings(),
+                toPrint = o.optJSONArray("toPrint").strings(),
+                questions = o.optJSONArray("questions").strings(),
+                aiSource = o.optString("aiSource"),
+                restNote = o.optString("restNote"),
+                restedAt = o.optLong("restedAt", 0L),
+                season = Season.from(o.optString("season")),
+                repeatDays = o.optInt("repeatDays", 0).coerceAtLeast(0),
+                lastDoneAt = o.optLong("lastDoneAt", 0L),
             )
         }
     }

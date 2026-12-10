@@ -77,6 +77,48 @@ object Orbit {
         }
     }
 
+    // ---- Seasons and upkeep --------------------------------------------------
+
+    /** The months a season covers (meteorological, northern hemisphere). */
+    fun monthsOf(season: Season): Set<Int> =
+        if (season == Season.NONE) emptySet() else (0..2).map { (season.startMonth - 1 + it) % 12 + 1 }.toSet()
+
+    fun isIn(season: Season, date: LocalDate): Boolean = date.monthValue in monthsOf(season)
+
+    /** The first day of [season] that comes after the season [date] is in (or after [date]). */
+    fun nextSeasonStart(season: Season, date: LocalDate): LocalDate {
+        require(season != Season.NONE)
+        var start = LocalDate.of(date.year, season.startMonth, 1)
+        while (!start.isAfter(date)) start = start.plusYears(1)
+        return start
+    }
+
+    /**
+     * When an idea tied to [season] should come back: the next review slot if
+     * we're in that season now, otherwise the first slot when it starts.
+     */
+    fun seasonSlot(season: Season, now: Long = System.currentTimeMillis(), s: OrbitSettings = Settings.current): Long {
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        if (isIn(season, today)) return slotAtOrAfter(now, s)
+        val start = nextSeasonStart(season, today).atStartOfDay(zone).toInstant().toEpochMilli()
+        return slotAtOrAfter(start, s)
+    }
+
+    /**
+     * When upkeep that was just done comes back: next year's season for a
+     * yearly seasonal job (gutters every fall), otherwise [repeatDays] later.
+     */
+    fun nextAfterDone(repeatDays: Int, season: Season, now: Long = System.currentTimeMillis(), s: OrbitSettings = Settings.current): Long {
+        if (season != Season.NONE && repeatDays >= 365) {
+            val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+            // Look a few months ahead, so a job done during (or just before) its
+            // season waits for next year's rather than coming straight back.
+            val start = nextSeasonStart(season, today.plusMonths(3)).atStartOfDay(zone).toInstant().toEpochMilli()
+            return slotAtOrAfter(start, s)
+        }
+        return slotInDays(repeatDays.coerceAtLeast(1), now, s)
+    }
+
     // ---- Friendly time text -------------------------------------------------
 
     private val dayFmt = DateTimeFormatter.ofPattern("EEE, MMM d")
