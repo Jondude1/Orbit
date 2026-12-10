@@ -7,6 +7,11 @@ A place to dump every idea, then have it swing back around at a good time.
 - **In motion**: start an idea with one tiny next step. Things you've started but not touched in a week come back with "Still on this?"
 - **Build**: on an app or project idea, tap *Write a spec* and the Nexus hub turns it into a one-page plan. Orbit doesn't make repos itself: *Copy hand-off* gives whoever makes your repos (Helios or Claude Code) the spec and the self-updating setup to use. Paste the repo's link back in, then *Copy build prompt* hands it to Claude Code.
 - **AI**: Expand, naming a photo and specs all go to the Nexus hub over Tailscale (`/atlas/ask-claude`; Hermes first, then the Nexus brain). Orbit keeps no API keys or tokens, only the hub's address in Settings.
-- Built for the Galaxy Tab S9+ (two-pane layouts, navigation rail), works on phones too.
+- **House**: rooms (by floor) and systems (heating, plumbing, electrical, solar, network, smart home, garage air), each with its own page: open ideas, things in the room, upkeep, past projects and photos. Add an idea right from a room. Rooms and devices can be read from Home Assistant through Nexus; Orbit only reads and never changes anything there.
+- **Sync**: the Pixel and the Tab stay in step through Orbit's sync service on Nexus (`server/`, port 8766) over Tailscale. Works offline; each field keeps the time it was set and the newest wins. Photos upload once. Nexus keeps a dated copy every day.
+- **Jenna**: a device Nexus lists as a guest sees the house side only and can add House, Build, Fix and Gear ideas, marked as hers.
+- Built for the Galaxy Tab S7+ and Pixel 9 Pro XL (two-pane layouts on the tablet, navigation rail), works on other phones too.
 
 Every push to `main` builds a signed APK and publishes it as a GitHub Release; the app updates itself from there.
+
+The sync service's setup on Nexus is in [server/README.md](server/README.md).

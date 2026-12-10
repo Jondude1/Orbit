@@ -11,17 +11,22 @@ import kotlinx.coroutines.flow.StateFlow
  */
 data class BuildConfigState(
     val hubUrl: String = DEFAULT_HUB_URL,
+    /** Orbit's own sync service on Nexus, which keeps the Pixel and the Tab in step. */
+    val syncUrl: String = DEFAULT_SYNC_URL,
 ) {
     val aiReady: Boolean get() = hubUrl.isNotBlank()
+    val syncReady: Boolean get() = syncUrl.isNotBlank()
 
     companion object {
         /** Nexus over Tailscale. Editable in Settings. */
         const val DEFAULT_HUB_URL = "http://100.65.202.81:8765"
+        const val DEFAULT_SYNC_URL = "http://100.65.202.81:8766"
     }
 }
 
 object BuildSetup {
     private const val HUB_KEY = "build.hubUrl"
+    private const val SYNC_KEY = "sync.url"
 
     /** Keys and addresses earlier versions kept. Cleared on start so no secret stays on the device. */
     internal val RETIRED_KEYS = arrayOf(
@@ -38,6 +43,7 @@ object BuildSetup {
         Settings.remove(*RETIRED_KEYS)
         _state.value = BuildConfigState(
             hubUrl = if (Settings.has(HUB_KEY)) Settings.getString(HUB_KEY) else BuildConfigState.DEFAULT_HUB_URL,
+            syncUrl = if (Settings.has(SYNC_KEY)) Settings.getString(SYNC_KEY) else BuildConfigState.DEFAULT_SYNC_URL,
         )
     }
 
@@ -45,5 +51,6 @@ object BuildSetup {
         val s = block(_state.value)
         _state.value = s
         Settings.putString(HUB_KEY, s.hubUrl.trim())
+        Settings.putString(SYNC_KEY, s.syncUrl.trim())
     }
 }

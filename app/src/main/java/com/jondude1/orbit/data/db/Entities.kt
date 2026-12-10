@@ -37,6 +37,15 @@ data class ThoughtEntity(
     @ColumnInfo(defaultValue = "'NONE'") val season: String = "NONE",
     @ColumnInfo(name = "repeat_days", defaultValue = "0") val repeatDays: Int = 0,
     @ColumnInfo(name = "last_done_at", defaultValue = "0") val lastDoneAt: Long = 0L,
+    // ---- Added in database version 3 ----
+    @ColumnInfo(defaultValue = "''") val uid: String = "",
+    @ColumnInfo(name = "room_uid", defaultValue = "''") val roomUid: String = "",
+    @ColumnInfo(defaultValue = "''") val system: String = "",
+    @ColumnInfo(defaultValue = "''") val author: String = "",
+    /** JSON object: field name to the time it was last set here. */
+    @ColumnInfo(name = "field_times", defaultValue = "'{}'") val fieldTimes: String = "{}",
+    /** Changed since the last sync. Everything from before sync starts out changed, so it gets sent once. */
+    @ColumnInfo(defaultValue = "1") val dirty: Boolean = true,
 )
 
 @Entity(
@@ -107,4 +116,42 @@ data class MediaEntity(
 data class MetaEntity(
     @PrimaryKey val key: String,
     val value: String,
+)
+
+@Entity(tableName = "rooms")
+data class RoomEntity(
+    @PrimaryKey val uid: String,
+    val name: String,
+    val floor: String,
+    val notes: String,
+    @ColumnInfo(name = "ha_area_id") val haAreaId: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "deleted_at") val deletedAt: Long,
+    @ColumnInfo(name = "field_times") val fieldTimes: String,
+    val dirty: Boolean,
+)
+
+@Entity(tableName = "things", indices = [Index("room_uid")])
+data class ThingEntity(
+    @PrimaryKey val uid: String,
+    val name: String,
+    @ColumnInfo(name = "room_uid") val roomUid: String,
+    val system: String,
+    val model: String,
+    val maker: String,
+    val notes: String,
+    @ColumnInfo(name = "ha_device_id") val haDeviceId: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "deleted_at") val deletedAt: Long,
+    @ColumnInfo(name = "field_times") val fieldTimes: String,
+    val dirty: Boolean,
+)
+
+/** An idea deleted on this device, waiting to tell the others. */
+@Entity(tableName = "tombstones")
+data class TombstoneEntity(
+    @PrimaryKey val uid: String,
+    @ColumnInfo(name = "deleted_at") val deletedAt: Long,
 )

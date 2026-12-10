@@ -5,6 +5,7 @@ import android.util.Log
 import com.jondude1.orbit.data.db.MetaEntity
 import com.jondude1.orbit.data.db.OrbitDao
 import com.jondude1.orbit.data.db.OrbitDatabase
+import com.jondude1.orbit.data.db.TombstoneEntity
 import com.jondude1.orbit.data.db.toStored
 import com.jondude1.orbit.data.db.toThought
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +55,20 @@ object ThoughtStore {
     /** Set when the last save failed; cleared by the next one that works. */
     val saveError: StateFlow<String?> = _saveError
 
+    /** Ideas another device deleted; removing them here shouldn't be sent back as a new delete. */
+    private val removedBySync: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
+
+    /** The database, for sync's own bookkeeping. */
+    internal val database: OrbitDao? get() = dao
+
+    /** Every field set now, as for something new or brought back. */
+    private fun fresh(t: Thought, now: Long): Thought =
+        t.copy(fieldTimes = SyncFields.all(t.syncFields(), now), dirty = true)
+
+    /** After a local edit: changed fields get [now], and the idea waits to be sent. */
+    private fun stamped(old: Thought, new: Thought, now: Long): Thought =
+        new.copy(fieldTimes = SyncFields.stamp(old.syncFields(), new.syncFields(), old.fieldTimes, now), dirty = true)
+
     /** What happened to the old JSON file on this start, for tests and the about screen. */
     enum class LegacyResult { NONE, IMPORTED, UNREADABLE, ALREADY_DONE }
 
@@ -77,7 +92,11 @@ object ThoughtStore {
             val result = importLegacyIfNeeded(dao, dir)
             val loaded = dao.loadAll().map { it.toThought() }.sortedByDescending { it.createdAt }
             persisted = loaded.associateBy { it.id }
-            _thoughts.value = loaded
+            val now = System.currentTimeMillis()
+            // Anything without a sync id (an old backup, a first import) gets one and is sent on the next sync.
+            _thoughts.value = loaded.map { if (it.uid.isBlank()) fresh(it.copy(uid = newId()), now) else it }
+            removedBySync.clear()
+            if (_thoughts.value != loaded) scheduleSave(immediate = true)
             result
         }
     }
@@ -99,7 +118,9 @@ object ThoughtStore {
             return LegacyResult.UNREADABLE
         }
         // If the same id shows up twice, keep the newest edit.
+        val now = System.currentTimeMillis()
         val unique = parsed.groupBy { it.id }.map { (_, same) -> same.maxBy { it.updatedAt } }
+            .map { fresh(it.copy(uid = it.uid.ifBlank { newId() }), now) }
         dao.importLegacy(unique.map { it.toStored() }, LEGACY_MARKER, "imported ${unique.size}")
 
         val stored = dao.loadAll().map { it.toThought() }.associateBy { it.id }
@@ -142,7 +163,8 @@ object ThoughtStore {
                 val existing = byId[t.id]
                 if (existing == null || t.updatedAt > existing.updatedAt) {
                     // A backup from another device can't bring its photo files along.
-                    byId[t.id] = t.copy(photos = existing?.photos ?: emptyList())
+                    val uid = existing?.uid ?: t.uid.ifBlank { newId() }
+                    byId[t.id] = fresh(t.copy(uid = uid, photos = existing?.photos ?: emptyList()), System.currentTimeMillis())
                     changed++
                 }
             }
@@ -183,6 +205,13 @@ object ThoughtStore {
         if (changed.isEmpty() && deleted.isEmpty()) return@withLock
         try {
             d.save(changed.map { it.toStored() }, deleted)
+            val gone = deleted.mapNotNull { persisted[it]?.uid }.filter { it.isNotBlank() && it !in removedBySync }
+            if (gone.isNotEmpty()) {
+                val at = System.currentTimeMillis()
+                d.putTombstones(gone.map { TombstoneEntity(it, at) })
+            }
+            // Brought back (undo) before the delete was sent: nothing to tell the others.
+            changed.map { it.uid }.filter { it.isNotBlank() }.chunked(500).forEach { d.clearTombstones(it) }
             persisted = byId
             _saveError.value = null
         } catch (e: Exception) {
@@ -200,13 +229,23 @@ object ThoughtStore {
 
     // ---- Capture & edit ----------------------------------------------------
 
-    fun capture(text: String, kind: Kind = Kind.THOUGHT, spark: Int = 1, photos: List<Media> = emptyList()): Thought {
+    fun capture(
+        text: String,
+        kind: Kind = Kind.THOUGHT,
+        spark: Int = 1,
+        photos: List<Media> = emptyList(),
+        roomUid: String = "",
+        system: String = "",
+    ): Thought {
         val now = System.currentTimeMillis()
         val id = maxOf(now, (_thoughts.value.maxOfOrNull { it.id } ?: 0L) + 1)
-        val t = Thought(
+        // A guest adds to the house side only, and her ideas say they're hers.
+        val me = Household.me.value
+        val t = fresh(Thought(
             id = id,
             text = text.trim(),
-            kind = kind,
+            kind = if (me.guest && !kind.physical) Kind.HOUSE else kind,
+            author = if (me.guest) me.name else "",
             spark = spark.coerceIn(1, 3),
             createdAt = now,
             updatedAt = now,
@@ -215,15 +254,19 @@ object ThoughtStore {
             surfaceAt = Orbit.slotAtOrAfter(now + 4 * 60 * 60 * 1000L),
             intervalDays = 1,
             photos = photos,
-        )
+            uid = newId(),
+            roomUid = roomUid,
+            system = system,
+        ), now)
         _thoughts.update { listOf(t) + it }
         scheduleSave()
         return t
     }
 
     fun update(id: Long, block: (Thought) -> Thought) {
+        val now = System.currentTimeMillis()
         _thoughts.update { list ->
-            list.map { if (it.id == id) block(it).copy(updatedAt = System.currentTimeMillis()) else it }
+            list.map { if (it.id == id) stamped(it, block(it).copy(updatedAt = now), now) else it }
         }
         scheduleSave()
     }
@@ -234,8 +277,61 @@ object ThoughtStore {
     }
 
     fun restore(t: Thought) {
-        _thoughts.update { list -> (list.filterNot { it.id == t.id } + t).sortedByDescending { it.createdAt } }
+        val back = fresh(t.copy(uid = t.uid.ifBlank { newId() }), System.currentTimeMillis())
+        _thoughts.update { list -> (list.filterNot { it.id == t.id } + back).sortedByDescending { it.createdAt } }
         scheduleSave()
+    }
+
+    // ---- Sync --------------------------------------------------------------
+
+    /** What another device sent: one idea's fields and when each was set. */
+    data class Incoming(val uid: String, val fields: JSONObject, val times: Map<String, Long>)
+
+    /** Ideas changed here since the last sync, as they would be sent. */
+    fun pending(): List<Thought> = _thoughts.value.filter { it.dirty }
+
+    /**
+     * Merges ideas from other devices, field by field. Doesn't count as an edit
+     * here: nothing is stamped and an idea only stays waiting to be sent if it
+     * already was. Returns how many ideas changed.
+     */
+    fun applyRemote(incoming: List<Incoming>): Int {
+        if (incoming.isEmpty()) return 0
+        var changed = 0
+        _thoughts.update { list ->
+            val byUid = LinkedHashMap<String, Thought>()
+            list.forEach { byUid[it.uid] = it }
+            var nextId = (list.maxOfOrNull { it.id } ?: 0L) + 1
+            for (r in incoming) {
+                val local = byUid[r.uid]
+                val merged = SyncFields.merge(local?.syncFields(), local?.fieldTimes ?: emptyMap(), r.fields, r.times)
+                if (local != null && !merged.changed && merged.times == local.fieldTimes) continue
+                if (merged.fields.optLong("deleted", 0L) > 0L) {
+                    if (local != null) {
+                        byUid.remove(r.uid)
+                        removedBySync += r.uid
+                        changed++
+                    }
+                    continue
+                }
+                val id = local?.id ?: nextId++
+                val obj = merged.fields.put("id", id).put("uid", r.uid)
+                byUid[r.uid] = Thought.fromJson(obj).copy(fieldTimes = merged.times, dirty = local?.dirty ?: false)
+                changed++
+            }
+            byUid.values.sortedByDescending { it.createdAt }
+        }
+        if (changed > 0) scheduleSave(immediate = true)
+        return changed
+    }
+
+    /** After a sync: ideas that haven't changed since they were sent stop waiting. */
+    fun markSent(sent: Map<String, Map<String, Long>>) {
+        if (sent.isEmpty()) return
+        _thoughts.update { list ->
+            list.map { t -> if (t.dirty && sent[t.uid] == t.fieldTimes) t.copy(dirty = false) else t }
+        }
+        scheduleSave(immediate = true)
     }
 
     // ---- Review ------------------------------------------------------------

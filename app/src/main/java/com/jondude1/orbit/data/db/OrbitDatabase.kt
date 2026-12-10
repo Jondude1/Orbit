@@ -5,19 +5,33 @@ import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.AutoMigrationSpec
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [ThoughtEntity::class, PartEntity::class, StepEntity::class, MediaEntity::class, MetaEntity::class],
-    version = 2,
+    entities = [
+        ThoughtEntity::class, PartEntity::class, StepEntity::class, MediaEntity::class, MetaEntity::class,
+        RoomEntity::class, ThingEntity::class, TombstoneEntity::class,
+    ],
+    version = 3,
     exportSchema = true,
     autoMigrations = [
         // 1 -> 2: tools, things to print, open questions, AI source, rest note, season,
         // repeat interval and suggestion flags. Only adds columns with defaults.
         AutoMigration(from = 1, to = 2),
+        // 2 -> 3: rooms, things, delete markers, and each idea's sync id, room, system and
+        // author. Every existing idea gets its own sync id and is sent on the first sync.
+        AutoMigration(from = 2, to = 3, spec = OrbitDatabase.GiveIdeasSyncIds::class),
     ],
 )
 abstract class OrbitDatabase : RoomDatabase() {
     abstract fun dao(): OrbitDao
+
+    class GiveIdeasSyncIds : AutoMigrationSpec {
+        override fun onPostMigrate(db: SupportSQLiteDatabase) {
+            db.execSQL("UPDATE thoughts SET uid = lower(hex(randomblob(16))) WHERE uid = ''")
+        }
+    }
 
     companion object {
         const val NAME = "orbit.db"

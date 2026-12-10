@@ -72,6 +72,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.jondude1.orbit.data.Household
 import com.jondude1.orbit.data.Kind
 import com.jondude1.orbit.data.Orbit
 import com.jondude1.orbit.data.Status
@@ -120,9 +121,9 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun KindChips(selected: Kind, onSelect: (Kind) -> Unit) {
+fun KindChips(selected: Kind, physicalOnly: Boolean = false, onSelect: (Kind) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Kind.entries.forEach { k ->
+        Kind.entries.filter { !physicalOnly || it.physical }.forEach { k ->
             val c = OrbitColors.kind(k)
             FilterChip(
                 selected = k == selected,
@@ -239,11 +240,17 @@ fun CaptureBox(
     startWithVoice: Boolean = false,
     minLines: Int = 4,
     initialImages: List<android.net.Uri> = emptyList(),
+    /** Files the idea under this room, for "add an idea here". */
+    roomUid: String = "",
+    system: String = "",
+    /** Only House, Build, Fix and Gear: on a room page, and on a guest's device. */
+    physicalOnly: Boolean = false,
     onSaved: (Thought) -> Unit,
 ) {
+    val houseOnly = physicalOnly || Household.isGuest
     var text by rememberSaveable { mutableStateOf(initialText) }
     val pics = rememberCapturePictures(initialImages)
-    var kindName by rememberSaveable { mutableStateOf(Kind.THOUGHT.name) }
+    var kindName by rememberSaveable { mutableStateOf(if (houseOnly) Kind.HOUSE.name else Kind.THOUGHT.name) }
     var spark by rememberSaveable { mutableIntStateOf(1) }
     val kind = Kind.from(kindName)
     val focus = remember { FocusRequester() }
@@ -257,7 +264,7 @@ fun CaptureBox(
     fun save() {
         if (!canSave) return
         val words = text.ifBlank { if (pics.anyPhoto) "Photo idea" else "Sketch" }
-        val t = ThoughtStore.capture(words, kind, spark, pics.photos)
+        val t = ThoughtStore.capture(words, kind, spark, pics.photos, roomUid = roomUid, system = system)
         text = ""
         spark = 1
         pics.clear()
@@ -296,7 +303,7 @@ fun CaptureBox(
         Spacer(Modifier.height(8.dp))
         CapturePictureRow(pics)
         Spacer(Modifier.height(8.dp))
-        KindChips(kind) { kindName = it.name }
+        KindChips(kind, physicalOnly = houseOnly) { kindName = it.name }
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             SparkPicker(spark, { spark = it })

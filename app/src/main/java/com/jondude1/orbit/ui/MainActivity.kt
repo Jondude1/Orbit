@@ -49,9 +49,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
+import com.jondude1.orbit.data.Household
 import com.jondude1.orbit.data.Settings
 import com.jondude1.orbit.data.ThoughtStore
 import com.jondude1.orbit.notify.ReviewScheduler
+import com.jondude1.orbit.sync.SyncScheduler
 import com.jondude1.orbit.update.Updater
 
 enum class Dest(val label: String, val icon: ImageVector) {
@@ -95,10 +97,12 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         ThoughtStore.flushAsync()
+        SyncScheduler.soon(this)
     }
 
     override fun onResume() {
         super.onResume()
+        SyncScheduler.soon(this, delaySeconds = 1)
         Updater.checkQuietly()
         ReviewScheduler.schedule(this)
     }
@@ -113,11 +117,15 @@ fun OrbitShell(requestedDest: String?, consumeDest: () -> Unit) {
     var reviewSession by rememberSaveable { mutableStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
     val all by ThoughtStore.thoughts.collectAsState()
+    val me by Household.me.collectAsState()
     val dueCount = remember(all) { ThoughtStore.due(list = all).size }
+    // A guest's device (Jenna's) shows the house side and Settings only.
+    val dests = if (me.guest) listOf(Dest.HOUSE, Dest.SETTINGS) else Dest.entries
+    LaunchedEffect(me.guest) { if (me.guest && dest !in dests) dest = Dest.HOUSE }
 
     fun go(d: Dest) {
         if (d == Dest.REVIEW && dest != Dest.REVIEW) reviewSession++
-        dest = d
+        dest = if (d in dests) d else Dest.HOUSE
     }
 
     LaunchedEffect(requestedDest) {
@@ -173,7 +181,7 @@ fun OrbitShell(requestedDest: String?, consumeDest: () -> Unit) {
         bottomBar = {
             if (!wide) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    Dest.entries.forEach { d ->
+                    dests.forEach { d ->
                         NavigationBarItem(
                             selected = dest == d,
                             onClick = { go(d) },
@@ -192,11 +200,11 @@ fun OrbitShell(requestedDest: String?, consumeDest: () -> Unit) {
                     windowInsets = WindowInsets(0),
                     header = {
                         Spacer(Modifier.height(12.dp))
-                        FloatingActionButton(onClick = { go(Dest.HOME) }) { Icon(Icons.Rounded.Add, "Catch a thought") }
+                        FloatingActionButton(onClick = { go(if (me.guest) Dest.HOUSE else Dest.HOME) }) { Icon(Icons.Rounded.Add, "Catch a thought") }
                         Spacer(Modifier.height(12.dp))
                     },
                 ) {
-                    Dest.entries.forEach { d ->
+                    dests.forEach { d ->
                         NavigationRailItem(
                             selected = dest == d,
                             onClick = { go(d) },
@@ -213,6 +221,8 @@ fun OrbitShell(requestedDest: String?, consumeDest: () -> Unit) {
         }
     }
 
-    openId?.let { id -> ThoughtEditorDialog(id) { openId = null } }
+    openId?.let { id ->
+        if (me.guest) IdeaViewDialog(id) { openId = null } else ThoughtEditorDialog(id) { openId = null }
+    }
     }
 }

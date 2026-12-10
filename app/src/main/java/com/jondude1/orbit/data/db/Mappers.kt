@@ -3,10 +3,13 @@ package com.jondude1.orbit.data.db
 import com.jondude1.orbit.data.Kind
 import com.jondude1.orbit.data.Media
 import com.jondude1.orbit.data.Part
+import com.jondude1.orbit.data.Room
 import com.jondude1.orbit.data.Season
 import com.jondude1.orbit.data.Size
 import com.jondude1.orbit.data.Status
 import com.jondude1.orbit.data.Step
+import com.jondude1.orbit.data.SyncFields
+import com.jondude1.orbit.data.Thing
 import com.jondude1.orbit.data.Thought
 import org.json.JSONArray
 
@@ -39,6 +42,12 @@ fun Thought.toStored(): StoredThought = StoredThought(
         season = season.name,
         repeatDays = repeatDays,
         lastDoneAt = lastDoneAt,
+        uid = uid,
+        roomUid = roomUid,
+        system = system,
+        author = author,
+        fieldTimes = SyncFields.timesToJson(fieldTimes),
+        dirty = dirty,
     ),
     parts = parts.mapIndexed { i, p ->
         PartEntity(p.id, id, i, p.name, p.quantity, p.costCents, p.costDate, p.owned, p.store, p.suggested)
@@ -88,5 +97,21 @@ fun StoredThought.toThought(): Thought {
         season = Season.from(t.season),
         repeatDays = t.repeatDays,
         lastDoneAt = t.lastDoneAt,
+        uid = t.uid,
+        roomUid = t.roomUid,
+        system = t.system,
+        author = t.author,
+        fieldTimes = SyncFields.timesFromJson(t.fieldTimes),
+        dirty = t.dirty,
     )
 }
+
+fun Room.toEntity() = RoomEntity(uid, name, floor, notes, haAreaId, createdAt, updatedAt, deletedAt, SyncFields.timesToJson(fieldTimes), dirty)
+
+fun RoomEntity.toRoom() = Room(uid, name, floor, notes, haAreaId, createdAt, updatedAt, deletedAt, SyncFields.timesFromJson(fieldTimes), dirty)
+
+fun Thing.toEntity() =
+    ThingEntity(uid, name, roomUid, system, model, maker, notes, haDeviceId, createdAt, updatedAt, deletedAt, SyncFields.timesToJson(fieldTimes), dirty)
+
+fun ThingEntity.toThing() =
+    Thing(uid, name, roomUid, system, model, maker, notes, haDeviceId, createdAt, updatedAt, deletedAt, SyncFields.timesFromJson(fieldTimes), dirty)
