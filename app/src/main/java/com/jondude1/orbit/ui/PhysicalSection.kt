@@ -32,6 +32,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.jondude1.orbit.data.HouseStore
+import com.jondude1.orbit.data.HouseSystem
 import com.jondude1.orbit.data.Media
 import com.jondude1.orbit.data.Money
 import com.jondude1.orbit.data.Orbit
@@ -93,11 +98,14 @@ fun PhysicalSection(t: Thought) {
     }
 
     Spacer(Modifier.height(16.dp))
+    RoomAndSystem(t)
+
+    Spacer(Modifier.height(12.dp))
     OutlinedTextField(
         value = place,
         onValueChange = { v -> place = v; ThoughtStore.update(id) { it.copy(place = v) } },
-        label = { Text("Where it goes") },
-        placeholder = { Text("e.g. living room, by the window") },
+        label = { Text("Where exactly") },
+        placeholder = { Text("e.g. by the window, left of the TV") },
         singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         modifier = Modifier.fillMaxWidth(),
@@ -117,6 +125,58 @@ fun PhysicalSection(t: Thought) {
 
     Spacer(Modifier.height(20.dp))
     Timing(t)
+}
+
+// ---- Room and system -----------------------------------------------------------
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RoomAndSystem(t: Thought) {
+    val all by HouseStore.allRooms.collectAsState()
+    val rooms = remember(all) { HouseStore.liveRooms(all) }
+    var picking by remember { mutableStateOf(false) }
+    val current = rooms.firstOrNull { it.uid == t.roomUid }
+
+    SectionLabel("Room")
+    Box {
+        OutlinedButton(onClick = { picking = true }) {
+            Text(current?.name ?: if (rooms.isEmpty()) "No rooms yet" else "Pick a room")
+        }
+        DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+            DropdownMenuItem(text = { Text("No room") }, onClick = {
+                picking = false
+                ThoughtStore.update(t.id) { it.copy(roomUid = "") }
+            })
+            rooms.forEach { r ->
+                DropdownMenuItem(
+                    text = { Text(if (r.floor.isBlank()) r.name else "${r.name} · ${r.floor}") },
+                    onClick = {
+                        picking = false
+                        ThoughtStore.update(t.id) { it.copy(roomUid = r.uid) }
+                    },
+                )
+            }
+        }
+    }
+    if (rooms.isEmpty()) {
+        Text(
+            "Add rooms on the House page, or read them from Home Assistant.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+
+    Spacer(Modifier.height(12.dp))
+    SectionLabel("Part of a system")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        HouseSystem.entries.forEach { sys ->
+            FilterChip(
+                selected = t.system == sys.name,
+                onClick = { ThoughtStore.update(t.id) { it.copy(system = if (it.system == sys.name) "" else sys.name) } },
+                label = { Text(sys.label) },
+            )
+        }
+    }
 }
 
 // ---- Season and upkeep ---------------------------------------------------------

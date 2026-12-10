@@ -43,6 +43,7 @@ import com.jondude1.orbit.builder.BuildConfigState
 import com.jondude1.orbit.builder.BuildSetup
 import com.jondude1.orbit.BuildConfig
 import com.jondude1.orbit.data.Orbit
+import com.jondude1.orbit.data.Household
 import com.jondude1.orbit.data.Settings
 import com.jondude1.orbit.data.ThoughtStore
 import com.jondude1.orbit.notify.ReviewScheduler
@@ -57,6 +58,7 @@ fun SettingsScreen() {
     val context = LocalContext.current
     val s by Settings.state.collectAsState()
     val update by Updater.state.collectAsState()
+    val me by Household.me.collectAsState()
 
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (!ok) Toast.makeText(context, "Notifications are off — Orbit can't nudge you.", Toast.LENGTH_LONG).show()
@@ -88,6 +90,10 @@ fun SettingsScreen() {
         ) {
             Text("Settings", style = MaterialTheme.typography.headlineMedium)
 
+            SyncSettingsPanel()
+
+            // A guest's device shows the house side only: no review, nudges, AI or backups.
+            if (!me.guest) {
             Panel {
                 Column {
                     SectionLabel("When ideas come back")
@@ -196,7 +202,7 @@ fun SettingsScreen() {
                 Column {
                     SectionLabel("Backup")
                     Text(
-                        "Your thoughts live only on this tablet. Save a backup file now and then (Drive, Downloads, anywhere).",
+                        "Nexus keeps a dated copy every day once sync is set up. A backup file is still handy now and then (Drive, Downloads, anywhere).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -208,6 +214,8 @@ fun SettingsScreen() {
                         }
                     }
                 }
+            }
+
             }
 
             Panel {
@@ -282,6 +290,40 @@ private fun BuildSettingsPanel() {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+@Composable
+private fun SyncSettingsPanel() {
+    val cfg by BuildSetup.state.collectAsState()
+    val me by Household.me.collectAsState()
+
+    Panel {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionLabel("Sync")
+            Text(
+                if (me.guest) "You're signed in on Nexus as ${me.name.ifBlank { "a guest" }}. You can see the house side and add ideas to it."
+                else "Keeps this device and your others in step through Orbit's sync service on Nexus, photos included. " +
+                    "Nexus works out who you are from Tailscale, so there's nothing to sign in to.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SyncLine()
+            OutlinedTextField(
+                value = cfg.syncUrl,
+                onValueChange = { v -> BuildSetup.update { it.copy(syncUrl = v) } },
+                label = { Text("Nexus sync address") },
+                placeholder = { Text(BuildConfigState.DEFAULT_SYNC_URL) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (cfg.syncUrl.trim() != BuildConfigState.DEFAULT_SYNC_URL) {
+                TextButton(onClick = { BuildSetup.update { it.copy(syncUrl = BuildConfigState.DEFAULT_SYNC_URL) } }) {
+                    Text("Use the usual address")
+                }
+            }
         }
     }
 }

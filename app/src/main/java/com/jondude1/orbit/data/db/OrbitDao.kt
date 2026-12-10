@@ -53,6 +53,27 @@ abstract class OrbitDao {
     @Query("DELETE FROM thoughts WHERE id IN (:ids)")
     abstract suspend fun deleteThoughtRows(ids: List<Long>)
 
+    @Query("SELECT * FROM rooms")
+    abstract suspend fun rooms(): List<RoomEntity>
+
+    @Query("SELECT * FROM things")
+    abstract suspend fun things(): List<ThingEntity>
+
+    @Upsert
+    abstract suspend fun upsertRooms(rows: List<RoomEntity>)
+
+    @Upsert
+    abstract suspend fun upsertThings(rows: List<ThingEntity>)
+
+    @Query("SELECT * FROM tombstones")
+    abstract suspend fun tombstones(): List<TombstoneEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun putTombstones(rows: List<TombstoneEntity>)
+
+    @Query("DELETE FROM tombstones WHERE uid IN (:uids)")
+    abstract suspend fun clearTombstones(uids: List<String>)
+
     @Query("SELECT value FROM meta WHERE `key` = :key")
     abstract suspend fun meta(key: String): String?
 

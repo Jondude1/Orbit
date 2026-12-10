@@ -87,6 +87,37 @@ class DatabaseUpgradeTest {
             assertTrue(t.tools.isEmpty() && t.toPrint.isEmpty() && t.questions.isEmpty())
             assertEquals("", t.aiSource)
             assertEquals("done", runBlocking { db.dao().meta("legacy_json_import") })
+            // Release 3 gives every idea its own sync id on the way up.
+            assertTrue(t.uid.isNotBlank())
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun releaseTwoIdeasGetSyncIdsAndTheHouseTablesStartEmpty() {
+        createVersion(2).apply {
+            for (id in 1L..3L) {
+                insert("thoughts", null, ContentValues().apply {
+                    put("id", id); put("text", "Idea $id"); put("kind", "HOUSE"); put("spark", 1)
+                    put("status", "INBOX"); put("next_step", ""); put("notes", ""); put("tags_json", "[]")
+                    put("created_at", id); put("updated_at", id); put("surface_at", 0L); put("interval_days", 1)
+                    put("surfaced_count", 0); put("last_surfaced_at", 0L); put("spec", ""); put("repo_url", "")
+                    put("size", "SPARK"); put("place", "Kitchen"); put("tools_json", "[]"); put("print_json", "[]")
+                    put("questions_json", "[]"); put("ai_source", ""); put("rest_note", ""); put("rested_at", 0L)
+                    put("season", "NONE"); put("repeat_days", 0); put("last_done_at", 0L)
+                })
+            }
+            close()
+        }
+        val db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), OrbitDatabase::class.java, name)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val all = runBlocking { db.dao().loadAll() }.map { it.toThought() }
+            assertEquals(3, all.size)
+            assertEquals(3, all.map { it.uid }.toSet().size)
+            assertTrue(all.all { it.uid.isNotBlank() && it.place == "Kitchen" && it.roomUid.isEmpty() })
+            assertTrue(runBlocking { db.dao().rooms().isEmpty() && db.dao().things().isEmpty() && db.dao().tombstones().isEmpty() })
         } finally {
             db.close()
         }

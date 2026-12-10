@@ -17,6 +17,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.jondude1.orbit.R
+import com.jondude1.orbit.data.Household
 import com.jondude1.orbit.data.Orbit
 import com.jondude1.orbit.data.Settings
 import com.jondude1.orbit.data.ThoughtStore
@@ -56,6 +57,8 @@ object ReviewScheduler {
     fun notifyIfDue(context: Context, force: Boolean = false): Boolean {
         if (!canNotify(context)) return false
         if (!force && !Settings.current.notifications) return false
+        // Review is Jon's; a guest device only sees the house side.
+        if (!force && Household.isGuest) return false
         val due = ThoughtStore.due()
         if (due.isEmpty() && !force) return false
 

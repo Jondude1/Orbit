@@ -57,8 +57,13 @@ class ThoughtStoreDatabaseTest {
 
         assertEquals(ThoughtStore.LegacyResult.IMPORTED, ThoughtStore.initWith(db.dao(), dir))
 
-        assertEquals(expected, ThoughtStore.thoughts.value.sortedBy { it.id })
-        assertEquals(expected, stored().sortedBy { it.id })
+        // Same ideas, each now with its own sync id and waiting for its first sync.
+        fun withoutSync(list: List<Thought>) = list.map { it.copy(uid = "", fieldTimes = emptyMap(), dirty = false) }
+        val loaded = ThoughtStore.thoughts.value.sortedBy { it.id }
+        assertEquals(expected, withoutSync(loaded))
+        assertEquals(loaded, stored().sortedBy { it.id })
+        assertEquals(250, loaded.map { it.uid }.toSet().size)
+        assertTrue(loaded.all { it.uid.isNotBlank() && it.dirty })
         // The old file is kept, renamed, never deleted.
         assertFalse(File(dir, ThoughtStore.LEGACY_FILE).exists())
         assertTrue(File(dir, ThoughtStore.LEGACY_KEPT).exists())

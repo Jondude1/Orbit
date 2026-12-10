@@ -88,6 +88,19 @@ data class Thought(
     /** Maintenance: after it's done, come back this many days later (0 = once). */
     val repeatDays: Int = 0,
     val lastDoneAt: Long = 0L,
+    // ---- The house and sync (database version 3) ----
+    /** The same idea's id on every device. Set by the store when blank. */
+    val uid: String = "",
+    /** The room it belongs to, if any. */
+    val roomUid: String = "",
+    /** The house system it belongs to ([HouseSystem] name), if any. */
+    val system: String = "",
+    /** Who added it when it wasn't you, e.g. "Jenna". */
+    val author: String = "",
+    /** When each synced field was last set on this device. Not part of backups. */
+    val fieldTimes: Map<String, Long> = emptyMap(),
+    /** Changed here since the last sync. */
+    val dirty: Boolean = false,
 ) {
     val title: String
         get() = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
@@ -151,6 +164,17 @@ data class Thought(
         put("season", season.name)
         put("repeatDays", repeatDays)
         put("lastDoneAt", lastDoneAt)
+        put("uid", uid)
+        put("roomUid", roomUid)
+        put("system", system)
+        put("author", author)
+    }
+
+    /** The fields that travel between devices: everything in a backup except this device's own id. */
+    fun syncFields(): JSONObject = toJson().apply {
+        remove("id")
+        remove("uid")
+        put("deleted", 0)
     }
 
     companion object {
@@ -191,6 +215,10 @@ data class Thought(
                 season = Season.from(o.optString("season")),
                 repeatDays = o.optInt("repeatDays", 0).coerceAtLeast(0),
                 lastDoneAt = o.optLong("lastDoneAt", 0L),
+                uid = o.optString("uid"),
+                roomUid = o.optString("roomUid"),
+                system = o.optString("system"),
+                author = o.optString("author"),
             )
         }
     }
