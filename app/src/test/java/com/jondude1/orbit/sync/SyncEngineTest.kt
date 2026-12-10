@@ -155,7 +155,7 @@ class SyncEngineTest {
     }
 
     @Test fun ideasRoomsAndPhotosFromAnotherDeviceArrive() {
-        val other = Thought(id = 1, text = "Paint the hall\nsage green", kind = Kind.HOUSE, createdAt = 10, updatedAt = 10,
+        val other = Thought(id = 1, text = "Paint the hall\nsage green", kind = Kind.HOUSE, createdAt = 10, updatedAt = 10, surfaceAt = 0,
             photos = listOf(Media(fileName = "wall.jpg", createdAt = 10)), roomUid = "room-hall")
         nexus.edit("room", "room-hall", 10, JSONObject().put("name", "Hall").put("floor", "Ground"))
         nexus.edit("thought", "remote-1", 10, other.syncFields())
