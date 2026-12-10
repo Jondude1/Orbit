@@ -1,6 +1,12 @@
 package com.jondude1.orbit.data
 
 import android.content.Context
+import android.util.Log
+import com.jondude1.orbit.data.db.MetaEntity
+import com.jondude1.orbit.data.db.OrbitDao
+import com.jondude1.orbit.data.db.OrbitDatabase
+import com.jondude1.orbit.data.db.toStored
+import com.jondude1.orbit.data.db.toThought
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -10,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
@@ -17,44 +24,111 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * All thoughts, kept in memory and saved to one JSON file in app storage.
- * Saves are debounced so typing in the editor doesn't hammer the disk.
+ * All thoughts, kept in memory for the UI and saved to the Room database
+ * (orbit.db). Saves are debounced and write only what changed, so typing in
+ * the editor doesn't hammer the disk.
+ *
+ * Before version 1.1 Orbit kept everything in one JSON file. On the first
+ * start with the database, that file is imported in one transaction, checked,
+ * and then kept beside the database as thoughts-before-database.json. It is
+ * never deleted.
  */
 object ThoughtStore {
-    private lateinit var file: File
+    private const val TAG = "ThoughtStore"
+    const val LEGACY_FILE = "thoughts.json"
+    const val LEGACY_KEPT = "thoughts-before-database.json"
+    const val LEGACY_MARKER = "legacy_json_import"
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private var saveJob: Job? = null
+    private var dao: OrbitDao? = null
+
+    /** What the database holds, as of the last successful save. */
+    private var persisted: Map<Long, Thought> = emptyMap()
 
     private val _thoughts = MutableStateFlow<List<Thought>>(emptyList())
     val thoughts: StateFlow<List<Thought>> = _thoughts
 
+    private val _saveError = MutableStateFlow<String?>(null)
+    /** Set when the last save failed; cleared by the next one that works. */
+    val saveError: StateFlow<String?> = _saveError
+
+    /** What happened to the old JSON file on this start, for tests and the about screen. */
+    enum class LegacyResult { NONE, IMPORTED, UNREADABLE, ALREADY_DONE }
+
     fun init(context: Context) {
-        file = File(context.filesDir, "thoughts.json")
-        _thoughts.value = readFile(file)
+        val db = OrbitDatabase.open(context)
+        initWith(db.dao(), context.filesDir)
+        PhotoStore.init(context)
+        PhotoStore.cleanUp(referenced = _thoughts.value.flatMap { t -> t.photos.map { it.fileName } }.toSet())
     }
 
-    private fun readFile(f: File): List<Thought> {
-        if (!f.exists()) return emptyList()
-        return try {
-            parse(f.readText())
-        } catch (e: Exception) {
-            // Keep a copy of anything we couldn't read rather than overwriting it.
-            f.copyTo(File(f.parentFile, "thoughts-unreadable-${System.currentTimeMillis()}.json"), overwrite = true)
-            emptyList()
+    /**
+     * Opens the store on [dao], importing the old JSON file from [dir] if it is
+     * still there. Blocking, because everything else in the app reads the list.
+     */
+    fun initWith(dao: OrbitDao, dir: File): LegacyResult = runBlocking(Dispatchers.IO) {
+        saveJob?.cancel()
+        // Holding the save lock means no save can land between switching databases and loading.
+        mutex.withLock {
+            _saveError.value = null
+            this@ThoughtStore.dao = dao
+            val result = importLegacyIfNeeded(dao, dir)
+            val loaded = dao.loadAll().map { it.toThought() }.sortedByDescending { it.createdAt }
+            persisted = loaded.associateBy { it.id }
+            _thoughts.value = loaded
+            result
         }
+    }
+
+    private suspend fun importLegacyIfNeeded(dao: OrbitDao, dir: File): LegacyResult {
+        if (dao.meta(LEGACY_MARKER) != null) return LegacyResult.ALREADY_DONE
+        val legacy = File(dir, LEGACY_FILE)
+        if (!legacy.exists()) {
+            dao.putMeta(MetaEntity(LEGACY_MARKER, "none"))
+            return LegacyResult.NONE
+        }
+        val parsed = try {
+            parse(legacy.readText())
+        } catch (e: Exception) {
+            // Keep a copy of anything we couldn't read rather than losing it.
+            Log.e(TAG, "Old thoughts file could not be read", e)
+            legacy.copyTo(File(dir, "thoughts-unreadable-${System.currentTimeMillis()}.json"), overwrite = true)
+            dao.putMeta(MetaEntity(LEGACY_MARKER, "unreadable"))
+            return LegacyResult.UNREADABLE
+        }
+        // If the same id shows up twice, keep the newest edit.
+        val unique = parsed.groupBy { it.id }.map { (_, same) -> same.maxBy { it.updatedAt } }
+        dao.importLegacy(unique.map { it.toStored() }, LEGACY_MARKER, "imported ${unique.size}")
+
+        val stored = dao.loadAll().map { it.toThought() }.associateBy { it.id }
+        val missing = unique.count { stored[it.id] != it }
+        if (missing == 0) {
+            val kept = File(dir, LEGACY_KEPT)
+            if (!legacy.renameTo(kept)) {
+                legacy.copyTo(kept, overwrite = true)
+                legacy.delete()
+            }
+        } else {
+            // Leave the file where it is so nothing is lost; the import marker stops a second import.
+            Log.e(TAG, "$missing thoughts did not match after import; keeping $LEGACY_FILE in place")
+        }
+        return LegacyResult.IMPORTED
     }
 
     fun parse(json: String): List<Thought> {
         val trimmed = json.trim()
+        if (trimmed.isEmpty()) return emptyList()
         val arr = if (trimmed.startsWith("{")) JSONObject(trimmed).getJSONArray("thoughts") else JSONArray(trimmed)
         return (0 until arr.length()).map { Thought.fromJson(arr.getJSONObject(it)) }
     }
 
     fun exportJson(): String = JSONObject().apply {
         put("app", "Orbit")
-        put("version", 1)
+        put("version", 2)
         put("exportedAt", System.currentTimeMillis())
+        put("note", "Photos are listed by name only; the image files stay on the device.")
         put("thoughts", JSONArray().apply { _thoughts.value.forEach { put(it.toJson()) } })
     }.toString(2)
 
@@ -67,7 +141,8 @@ object ThoughtStore {
             for (t in incoming) {
                 val existing = byId[t.id]
                 if (existing == null || t.updatedAt > existing.updatedAt) {
-                    byId[t.id] = t
+                    // A backup from another device can't bring its photo files along.
+                    byId[t.id] = t.copy(photos = existing?.photos ?: emptyList())
                     changed++
                 }
             }
@@ -78,16 +153,45 @@ object ThoughtStore {
     }
 
     private fun scheduleSave(immediate: Boolean = false) {
+        if (dao == null) return
         saveJob?.cancel()
         saveJob = scope.launch {
             if (!immediate) delay(400)
-            mutex.withLock {
-                val tmp = File(file.parentFile, "thoughts.json.tmp")
-                tmp.writeText(JSONArray().apply { _thoughts.value.forEach { put(it.toJson()) } }.toString())
-                if (!tmp.renameTo(file)) {
-                    file.writeText(tmp.readText())
-                    tmp.delete()
-                }
+            persist()
+        }
+    }
+
+    /** Writes any pending change now. Safe to call from anywhere. */
+    fun flushAsync() {
+        if (dao == null) return
+        saveJob?.cancel()
+        saveJob = scope.launch { persist() }
+    }
+
+    /** Writes any pending change and waits for it. For tests and shutdown paths. */
+    suspend fun flush() {
+        saveJob?.cancel()
+        persist()
+    }
+
+    private suspend fun persist(): Unit = mutex.withLock {
+        val d = dao ?: return@withLock
+        val now = _thoughts.value
+        val byId = now.associateBy { it.id }
+        val changed = now.filter { persisted[it.id] != it }
+        val deleted = persisted.keys.filterNot { it in byId }
+        if (changed.isEmpty() && deleted.isEmpty()) return@withLock
+        try {
+            d.save(changed.map { it.toStored() }, deleted)
+            persisted = byId
+            _saveError.value = null
+        } catch (e: Exception) {
+            Log.e(TAG, "Save failed", e)
+            _saveError.value = e.message ?: e.javaClass.simpleName
+            // Keep trying in the background until a save goes through.
+            scope.launch {
+                delay(5_000)
+                if (_saveError.value != null) persist()
             }
         }
     }

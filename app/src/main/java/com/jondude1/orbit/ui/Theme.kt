@@ -22,12 +22,20 @@ object OrbitColors {
     val text = Color(0xFFE8EAF6)
     val muted = Color(0xFF9AA0C0)
     val danger = Color(0xFFFF7A7A)
+    val green = Color(0xFF7FD17A)
+    val orange = Color(0xFFFF8F5A)
+    val sky = Color(0xFF6EC1FF)
+    val lemon = Color(0xFFE6D35C)
 
     fun kind(k: Kind): Color = when (k) {
         Kind.APP -> periwinkle
         Kind.PROJECT -> teal
         Kind.THOUGHT -> amber
         Kind.LEARN -> pink
+        Kind.HOUSE -> green
+        Kind.BUILD -> orange
+        Kind.FIX -> lemon
+        Kind.GEAR -> sky
     }
 }
 
