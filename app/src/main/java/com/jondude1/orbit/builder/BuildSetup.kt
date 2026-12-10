@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 enum class AiProvider(val label: String) {
     CLAUDE("Claude"),
-    LOCAL("Local AI");
+    LOCAL("Nexus");
 
     companion object {
         fun from(s: String?): AiProvider = entries.firstOrNull { it.name == s } ?: CLAUDE

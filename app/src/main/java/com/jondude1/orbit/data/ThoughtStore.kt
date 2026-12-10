@@ -200,7 +200,7 @@ object ThoughtStore {
 
     // ---- Capture & edit ----------------------------------------------------
 
-    fun capture(text: String, kind: Kind = Kind.THOUGHT, spark: Int = 1): Thought {
+    fun capture(text: String, kind: Kind = Kind.THOUGHT, spark: Int = 1, photos: List<Media> = emptyList()): Thought {
         val now = System.currentTimeMillis()
         val id = maxOf(now, (_thoughts.value.maxOfOrNull { it.id } ?: 0L) + 1)
         val t = Thought(
@@ -214,6 +214,7 @@ object ThoughtStore {
             // a few hours away, so it gets a second look while it's still warm.
             surfaceAt = Orbit.slotAtOrAfter(now + 4 * 60 * 60 * 1000L),
             intervalDays = 1,
+            photos = photos,
         )
         _thoughts.update { listOf(t) + it }
         scheduleSave()
@@ -309,20 +310,61 @@ object ThoughtStore {
 
     fun park(id: Long) = bringBack(id, Orbit.When.NEXT_WEEK)
 
-    fun done(id: Long) {
-        val now = System.currentTimeMillis()
-        update(id) { surfaced(it, now).copy(status = Status.DONE) }
+    fun done(id: Long) = putToRest(id, Status.DONE)
+
+    fun letGo(id: Long) = putToRest(id, Status.RELEASED)
+
+    /**
+     * Done, Let go or Not here, with an optional one line on why. Upkeep that
+     * repeats isn't closed when it's done: it records the date, clears its
+     * checklist and comes back at its next due time.
+     */
+    fun putToRest(id: Long, status: Status, note: String = "", now: Long = System.currentTimeMillis()) {
+        require(status == Status.DONE || status == Status.RELEASED || status == Status.NOT_HERE)
+        update(id) {
+            val t = surfaced(it, now)
+            val why = note.trim()
+            if (status == Status.DONE && t.repeats) {
+                t.copy(
+                    status = Status.ORBITING,
+                    lastDoneAt = now,
+                    surfaceAt = Orbit.nextAfterDone(t.repeatDays, t.season, now),
+                    steps = t.steps.map { s -> s.copy(done = false) },
+                    restNote = why.ifEmpty { t.restNote },
+                )
+            } else {
+                t.copy(status = status, restNote = why, restedAt = now)
+            }
+        }
     }
 
-    fun letGo(id: Long) {
-        val now = System.currentTimeMillis()
-        update(id) { surfaced(it, now).copy(status = Status.RELEASED) }
+    /** Ties an idea to a season; an open idea is rescheduled to come back when it starts. */
+    fun setSeason(id: Long, season: Season, now: Long = System.currentTimeMillis()) = update(id) {
+        val reschedule = season != Season.NONE && (it.status == Status.INBOX || it.status == Status.ORBITING)
+        it.copy(
+            season = season,
+            status = if (reschedule) Status.ORBITING else it.status,
+            surfaceAt = if (reschedule) Orbit.seasonSlot(season, now) else it.surfaceAt,
+        )
+    }
+
+    fun setRepeat(id: Long, days: Int) = update(id) { it.copy(repeatDays = days.coerceAtLeast(0)) }
+
+    /** Accept every AI suggestion on a card. */
+    fun acceptSuggestions(id: Long) = update(id) { t ->
+        t.copy(parts = t.parts.map { it.copy(suggested = false) }, steps = t.steps.map { it.copy(suggested = false) })
+    }
+
+    /** Drop every AI suggestion on a card that hasn't been accepted. */
+    fun dropSuggestions(id: Long) = update(id) { t ->
+        t.copy(parts = t.parts.filterNot { it.suggested }, steps = t.steps.filterNot { it.suggested })
     }
 
     fun setStatus(id: Long, status: Status) {
         val now = System.currentTimeMillis()
         update(id) {
             when (status) {
+                Status.DONE, Status.RELEASED, Status.NOT_HERE -> it.copy(status = status, restedAt = now)
                 Status.ORBITING, Status.INBOX ->
                     if (it.isOpen && it.status != Status.ACTIVE) it.copy(status = status)
                     else it.copy(status = status, intervalDays = 7, surfaceAt = Orbit.slotInDays(7, now))

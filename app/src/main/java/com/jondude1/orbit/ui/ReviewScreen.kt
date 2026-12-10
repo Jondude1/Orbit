@@ -202,6 +202,10 @@ private fun BigButton(
 private fun OrbitCard(t: Thought, tally: Tally, focusLimit: Int, onOpen: (Long) -> Unit, next: () -> Unit) {
     var mode by remember(t.id) { mutableStateOf("main") }
     var step by remember(t.id) { mutableStateOf(t.nextStep) }
+    var resting by remember(t.id) { mutableStateOf<Status?>(null) }
+    resting?.let { s ->
+        RestDialog(t, s, onDismiss = { resting = null }, onRested = { tally.released++; next() })
+    }
 
     Column {
         ThoughtFace(t, onOpen, eyebrow = if (t.status == Status.INBOX) "From ${Orbit.agoText(t.createdAt)}" else null)
@@ -254,8 +258,13 @@ private fun OrbitCard(t: Thought, tally: Tally, focusLimit: Int, onOpen: (Long) 
                     BigButton("Pick when…", Icons.Rounded.Schedule, Modifier.weight(1f), outlined = true) { mode = "when" }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    TextButton(onClick = { ThoughtStore.letGo(t.id); tally.released++; next() }) {
+                    TextButton(onClick = { resting = Status.RELEASED }) {
                         Text("Let it go", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (t.kind.physical) {
+                        TextButton(onClick = { resting = Status.NOT_HERE }) {
+                            Text("Not for here", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
                 Text(
@@ -270,6 +279,13 @@ private fun OrbitCard(t: Thought, tally: Tally, focusLimit: Int, onOpen: (Long) 
 
 @Composable
 private fun StaleCard(t: Thought, tally: Tally, onOpen: (Long) -> Unit, next: () -> Unit) {
+    var resting by remember(t.id) { mutableStateOf<Status?>(null) }
+    resting?.let { s ->
+        RestDialog(t, s, onDismiss = { resting = null }, onRested = {
+            if (s == Status.DONE) tally.kept++ else tally.released++
+            next()
+        })
+    }
     Column {
         ThoughtFace(t, onOpen, eyebrow = "Still on this? Last touched ${Orbit.agoText(t.updatedAt)}")
         Spacer(Modifier.height(20.dp))
@@ -279,7 +295,7 @@ private fun StaleCard(t: Thought, tally: Tally, onOpen: (Long) -> Unit, next: ()
                     ThoughtStore.stillGoing(t.id); tally.kept++; next()
                 }
                 BigButton("Done!", Icons.Rounded.Celebration, Modifier.weight(1f), tonal = true) {
-                    ThoughtStore.done(t.id); tally.kept++; next()
+                    resting = Status.DONE
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -287,7 +303,7 @@ private fun StaleCard(t: Thought, tally: Tally, onOpen: (Long) -> Unit, next: ()
                     ThoughtStore.park(t.id); tally.parked++; next()
                 }
                 BigButton("Let it go", null, Modifier.weight(1f), outlined = true) {
-                    ThoughtStore.letGo(t.id); tally.released++; next()
+                    resting = Status.RELEASED
                 }
             }
         }

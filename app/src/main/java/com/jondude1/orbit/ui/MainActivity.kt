@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Cottage
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Settings
@@ -57,6 +58,7 @@ enum class Dest(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Rounded.Home),
     REVIEW("Review", Icons.Rounded.AutoAwesome),
     LIBRARY("All thoughts", Icons.Rounded.Inventory2),
+    HOUSE("House", Icons.Rounded.Cottage),
     SETTINGS("Settings", Icons.Rounded.Settings),
 }
 
@@ -122,6 +124,7 @@ fun OrbitShell(requestedDest: String?, consumeDest: () -> Unit) {
         when (requestedDest) {
             "review" -> go(Dest.REVIEW)
             "library" -> go(Dest.LIBRARY)
+            "house" -> go(Dest.HOUSE)
             "home" -> go(Dest.HOME)
         }
         if (requestedDest != null) consumeDest()
@@ -157,6 +160,7 @@ fun OrbitShell(requestedDest: String?, consumeDest: () -> Unit) {
                     ReviewScreen(onOpen = { id -> openId = id }, onDone = { go(Dest.HOME) })
                 }
                 Dest.LIBRARY -> LibraryScreen(wide, librarySelection) { librarySelection = it }
+                Dest.HOUSE -> HouseScreen(onOpen = { id -> openId = id })
                 Dest.SETTINGS -> SettingsScreen()
             }
         }

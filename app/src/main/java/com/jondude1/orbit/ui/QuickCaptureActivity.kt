@@ -1,6 +1,8 @@
 package com.jondude1.orbit.ui
 
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -32,6 +34,7 @@ class QuickCaptureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val shared = sharedText(intent)
+        val images = sharedImages(intent)
         val voice = intent?.getBooleanExtra("voice", false) == true ||
             intent?.getStringExtra("voice") == "true"
 
@@ -53,6 +56,7 @@ class QuickCaptureActivity : ComponentActivity() {
                             autoFocus = !voice,
                             startWithVoice = voice,
                             minLines = 3,
+                            initialImages = images,
                             onSaved = { t ->
                                 Toast.makeText(
                                     this@QuickCaptureActivity,
@@ -65,6 +69,21 @@ class QuickCaptureActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    /** Pictures shared from the gallery, camera or a browser. */
+    private fun sharedImages(i: Intent?): List<Uri> {
+        if (i == null || i.type?.startsWith("image/") != true) return emptyList()
+        return when (i.action) {
+            Intent.ACTION_SEND -> listOfNotNull(
+                if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                else @Suppress("DEPRECATION") i.getParcelableExtra(Intent.EXTRA_STREAM),
+            )
+            Intent.ACTION_SEND_MULTIPLE ->
+                (if (Build.VERSION.SDK_INT >= 33) i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                else @Suppress("DEPRECATION") i.getParcelableArrayListExtra(Intent.EXTRA_STREAM)).orEmpty()
+            else -> emptyList()
         }
     }
 

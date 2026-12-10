@@ -16,6 +16,19 @@ enum class Size(val label: String) {
     }
 }
 
+/** A season an idea belongs to, so it comes back when the season starts. */
+enum class Season(val label: String, val startMonth: Int) {
+    NONE("Any time", 0),
+    SPRING("Spring", 3),
+    SUMMER("Summer", 6),
+    FALL("Fall", 9),
+    WINTER("Winter", 12);
+
+    companion object {
+        fun from(s: String?): Season = entries.firstOrNull { it.name == s } ?: NONE
+    }
+}
+
 fun newId(): String = UUID.randomUUID().toString()
 
 /** Something an idea needs. Cost is an estimate in cents, dated when it was set. */
@@ -27,6 +40,8 @@ data class Part(
     val costDate: Long = 0L,
     val owned: Boolean = false,
     val store: String = "",
+    /** Added by AI and not yet accepted. */
+    val suggested: Boolean = false,
 ) {
     /** What's left to spend on this part (zero when owned or unpriced). */
     val toBuyCents: Long get() = if (owned) 0L else (costCents ?: 0L) * quantity.coerceAtLeast(0)
@@ -39,6 +54,7 @@ data class Part(
         put("costDate", costDate)
         put("owned", owned)
         put("store", store)
+        put("suggested", suggested)
     }
 
     companion object {
@@ -50,6 +66,7 @@ data class Part(
             costDate = o.optLong("costDate", 0L),
             owned = o.optBoolean("owned", false),
             store = o.optString("store"),
+            suggested = o.optBoolean("suggested", false),
         )
     }
 }
@@ -59,14 +76,17 @@ data class Step(
     val id: String = newId(),
     val text: String,
     val done: Boolean = false,
+    /** Added by AI and not yet accepted. */
+    val suggested: Boolean = false,
 ) {
-    fun toJson(): JSONObject = JSONObject().put("id", id).put("text", text).put("done", done)
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("text", text).put("done", done).put("suggested", suggested)
 
     companion object {
         fun fromJson(o: JSONObject) = Step(
             id = o.optString("id").ifBlank { newId() },
             text = o.optString("text"),
             done = o.optBoolean("done", false),
+            suggested = o.optBoolean("suggested", false),
         )
     }
 }
@@ -119,6 +139,11 @@ object Money {
         if (v.signum() < 0) return null
         return v.movePointRight(2).setScale(0, java.math.RoundingMode.HALF_UP).toLong()
     }
+}
+
+internal fun JSONArray?.strings(): List<String> {
+    if (this == null) return emptyList()
+    return (0 until length()).map { optString(it) }.filter { it.isNotBlank() }
 }
 
 internal fun <T> JSONArray?.mapObjects(block: (JSONObject) -> T): List<T> {

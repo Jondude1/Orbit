@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -26,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material3.AlertDialog
@@ -61,8 +63,10 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.jondude1.orbit.data.Media
 import com.jondude1.orbit.data.Money
+import com.jondude1.orbit.data.Orbit
 import com.jondude1.orbit.data.Part
 import com.jondude1.orbit.data.PhotoStore
+import com.jondude1.orbit.data.Season
 import com.jondude1.orbit.data.Size
 import com.jondude1.orbit.data.Step
 import com.jondude1.orbit.data.Thought
@@ -103,10 +107,64 @@ fun PhysicalSection(t: Thought) {
     PhotoStrip(t)
 
     Spacer(Modifier.height(20.dp))
+    AiPlan(t)
+
+    Spacer(Modifier.height(20.dp))
     PartsList(t)
 
     Spacer(Modifier.height(20.dp))
     StepsList(t)
+
+    Spacer(Modifier.height(20.dp))
+    Timing(t)
+}
+
+// ---- Season and upkeep ---------------------------------------------------------
+
+private val REPEAT_CHOICES = listOf(0 to "Once", 30 to "Monthly", 90 to "Every 3 months", 180 to "Twice a year", 365 to "Yearly")
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Timing(t: Thought) {
+    SectionLabel("Best time of year")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Season.entries.forEach { s ->
+            FilterChip(
+                selected = t.season == s,
+                onClick = { ThoughtStore.setSeason(t.id, s) },
+                label = { Text(s.label) },
+            )
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    SectionLabel("Does it come round again")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        REPEAT_CHOICES.forEach { (days, label) ->
+            FilterChip(
+                selected = t.repeatDays == days,
+                onClick = { ThoughtStore.setRepeat(t.id, days) },
+                label = { Text(label) },
+            )
+        }
+    }
+    val note = when {
+        t.repeats && t.lastDoneAt > 0 -> "Last done ${Orbit.agoText(t.lastDoneAt)}. Marking it done brings it back next time it's due."
+        t.repeats -> "Marking it done brings it back next time it's due, steps unticked."
+        t.season != Season.NONE -> "It comes back in review when ${t.season.label.lowercase()} starts."
+        else -> null
+    }
+    note?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+@Composable
+private fun SuggestedTag(onKeep: () -> Unit) {
+    TextButton(onClick = onKeep, contentPadding = PaddingValues(horizontal = 8.dp)) {
+        Icon(Icons.Rounded.Check, null, Modifier.size(16.dp))
+        Spacer(Modifier.width(4.dp))
+        Text("Keep")
+    }
 }
 
 // ---- Photos --------------------------------------------------------------------
@@ -267,6 +325,8 @@ private fun PartRow(thoughtId: Long, p: Part) {
             value = name,
             onValueChange = { v -> name = v; edit { it.copy(name = v) } },
             placeholder = { Text("Part") },
+            label = if (p.suggested) ({ Text("Suggested") }) else null,
+            supportingText = if (p.store.isNotBlank()) ({ Text(p.store) }) else null,
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = Modifier.weight(1f),
@@ -299,6 +359,7 @@ private fun PartRow(thoughtId: Long, p: Part) {
             isError = cost.isNotBlank() && Money.parse(cost) == null,
             modifier = Modifier.width(104.dp),
         )
+        if (p.suggested) SuggestedTag { edit { it.copy(suggested = false) } }
         IconButton(onClick = {
             ThoughtStore.update(thoughtId) { t -> t.copy(parts = t.parts.filterNot { it.id == p.id }) }
         }) {
@@ -341,12 +402,19 @@ private fun StepsList(t: Thought) {
             Checkbox(checked = s.done, onCheckedChange = { v ->
                 ThoughtStore.update(t.id) { th -> th.copy(steps = th.steps.map { if (it.id == s.id) it.copy(done = v) else it }) }
             })
-            Text(
-                s.text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (s.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
+            Column(Modifier.weight(1f)) {
+                if (s.suggested) {
+                    Text("Suggested", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+                Text(
+                    s.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (s.done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            if (s.suggested) SuggestedTag {
+                ThoughtStore.update(t.id) { th -> th.copy(steps = th.steps.map { if (it.id == s.id) it.copy(suggested = false) else it }) }
+            }
             IconButton(onClick = {
                 ThoughtStore.update(t.id) { th -> th.copy(steps = th.steps.filterNot { it.id == s.id }) }
             }) {

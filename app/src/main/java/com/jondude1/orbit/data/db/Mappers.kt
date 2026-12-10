@@ -3,6 +3,7 @@ package com.jondude1.orbit.data.db
 import com.jondude1.orbit.data.Kind
 import com.jondude1.orbit.data.Media
 import com.jondude1.orbit.data.Part
+import com.jondude1.orbit.data.Season
 import com.jondude1.orbit.data.Size
 import com.jondude1.orbit.data.Status
 import com.jondude1.orbit.data.Step
@@ -29,11 +30,20 @@ fun Thought.toStored(): StoredThought = StoredThought(
         repoUrl = repoUrl,
         size = size.name,
         place = place,
+        toolsJson = JSONArray(tools).toString(),
+        printJson = JSONArray(toPrint).toString(),
+        questionsJson = JSONArray(questions).toString(),
+        aiSource = aiSource,
+        restNote = restNote,
+        restedAt = restedAt,
+        season = season.name,
+        repeatDays = repeatDays,
+        lastDoneAt = lastDoneAt,
     ),
     parts = parts.mapIndexed { i, p ->
-        PartEntity(p.id, id, i, p.name, p.quantity, p.costCents, p.costDate, p.owned, p.store)
+        PartEntity(p.id, id, i, p.name, p.quantity, p.costCents, p.costDate, p.owned, p.store, p.suggested)
     },
-    steps = steps.mapIndexed { i, s -> StepEntity(s.id, id, i, s.text, s.done) },
+    steps = steps.mapIndexed { i, s -> StepEntity(s.id, id, i, s.text, s.done, s.suggested) },
     media = photos.mapIndexed { i, m ->
         MediaEntity(m.id, id, i, m.fileName, m.mime, m.width, m.height, m.createdAt)
     },
@@ -41,7 +51,10 @@ fun Thought.toStored(): StoredThought = StoredThought(
 
 fun StoredThought.toThought(): Thought {
     val t = thought
-    val tagsArr = runCatching { JSONArray(t.tagsJson) }.getOrDefault(JSONArray())
+    fun list(json: String): List<String> {
+        val arr = runCatching { JSONArray(json) }.getOrDefault(JSONArray())
+        return (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+    }
     return Thought(
         id = t.id,
         text = t.text,
@@ -50,7 +63,7 @@ fun StoredThought.toThought(): Thought {
         status = Status.from(t.status),
         nextStep = t.nextStep,
         notes = t.notes,
-        tags = (0 until tagsArr.length()).map { tagsArr.optString(it) }.filter { it.isNotBlank() },
+        tags = list(t.tagsJson),
         createdAt = t.createdAt,
         updatedAt = t.updatedAt,
         surfaceAt = t.surfaceAt,
@@ -62,9 +75,18 @@ fun StoredThought.toThought(): Thought {
         size = Size.from(t.size),
         place = t.place,
         parts = parts.sortedBy { it.position }
-            .map { Part(it.id, it.name, it.quantity, it.costCents, it.costDate, it.owned, it.store) },
-        steps = steps.sortedBy { it.position }.map { Step(it.id, it.text, it.done) },
+            .map { Part(it.id, it.name, it.quantity, it.costCents, it.costDate, it.owned, it.store, it.suggested) },
+        steps = steps.sortedBy { it.position }.map { Step(it.id, it.text, it.done, it.suggested) },
         photos = media.sortedBy { it.position }
             .map { Media(it.id, it.fileName, it.mime, it.width, it.height, it.createdAt) },
+        tools = list(t.toolsJson),
+        toPrint = list(t.printJson),
+        questions = list(t.questionsJson),
+        aiSource = t.aiSource,
+        restNote = t.restNote,
+        restedAt = t.restedAt,
+        season = Season.from(t.season),
+        repeatDays = t.repeatDays,
+        lastDoneAt = t.lastDoneAt,
     )
 }

@@ -270,60 +270,56 @@ private fun BuildSettingsPanel() {
 
     Panel {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionLabel("Build")
+            SectionLabel("AI and Build")
             Text(
-                "Lets an idea become a spec and a GitHub repo with a self-updating starter app. Keys stay on this device.",
+                "AI plans physical ideas and turns app ideas into a spec and a GitHub repo with a self-updating starter app. Keys stay on this device.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text("Who writes the spec", style = MaterialTheme.typography.titleMedium)
+            Text("Nexus (local model)", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(
+                value = cfg.localUrl,
+                onValueChange = { v -> BuildSetup.update { it.copy(localUrl = v) } },
+                label = { Text("Server address") },
+                placeholder = { Text("http://nexus:11434") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = cfg.localModel,
+                onValueChange = { v -> BuildSetup.update { it.copy(localModel = v) } },
+                label = { Text("Model name") },
+                placeholder = { Text("e.g. qwen2.5vl:7b") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                "Any OpenAI-compatible server works: Ollama, LM Studio, llama.cpp. A model that reads images lets Nexus look at photos too.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text("Claude", style = MaterialTheme.typography.titleMedium)
+            SecretField("Claude API key", cfg.claudeKey) { v -> BuildSetup.update { it.copy(claudeKey = v) } }
+            OutlinedTextField(
+                value = cfg.claudeModel,
+                onValueChange = { v -> BuildSetup.update { it.copy(claudeModel = v) } },
+                label = { Text("Model") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                "Get a key at console.anthropic.com → API keys. House, Build, Fix and Gear ideas ask Nexus first and Claude when Nexus can't answer; each card says which one did.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text("Who writes app specs", style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AiProvider.entries.forEach { p ->
                     FilterChip(
                         selected = cfg.provider == p,
                         onClick = { BuildSetup.update { it.copy(provider = p) } },
                         label = { Text(p.label) },
-                    )
-                }
-            }
-            when (cfg.provider) {
-                AiProvider.CLAUDE -> {
-                    SecretField("Claude API key", cfg.claudeKey) { v -> BuildSetup.update { it.copy(claudeKey = v) } }
-                    OutlinedTextField(
-                        value = cfg.claudeModel,
-                        onValueChange = { v -> BuildSetup.update { it.copy(claudeModel = v) } },
-                        label = { Text("Model") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(
-                        "Get a key at console.anthropic.com → API keys.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                AiProvider.LOCAL -> {
-                    OutlinedTextField(
-                        value = cfg.localUrl,
-                        onValueChange = { v -> BuildSetup.update { it.copy(localUrl = v) } },
-                        label = { Text("Server address") },
-                        placeholder = { Text("http://192.168.1.50:11434") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = cfg.localModel,
-                        onValueChange = { v -> BuildSetup.update { it.copy(localModel = v) } },
-                        label = { Text("Model name") },
-                        placeholder = { Text("e.g. qwen2.5:14b") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(
-                        "Any OpenAI-compatible server works: Ollama, LM Studio, llama.cpp.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
