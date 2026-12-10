@@ -28,6 +28,10 @@ jobs:
           chmod +x gradlew
           ./gradlew testReleaseUnitTest lintRelease assembleRelease --stacktrace
 
+      - name: Show database schemas
+        if: always()
+        run: find app/schemas -name '*.json' -print -exec cat {} \; || true
+
       - name: Keep reports and database schemas
         if: always()
         uses: actions/upload-artifact@v4

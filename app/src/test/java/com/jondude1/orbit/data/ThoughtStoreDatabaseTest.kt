@@ -21,7 +21,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], application = android.app.Application::class)
 class ThoughtStoreDatabaseTest {
     @get:Rule val tmp = TemporaryFolder()
     private lateinit var db: OrbitDatabase
