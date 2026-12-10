@@ -149,6 +149,10 @@ fun ThoughtEditor(id: Long, modifier: Modifier = Modifier, onClose: (() -> Unit)
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
+        if (t.hasPhysical) {
+            Spacer(Modifier.height(20.dp))
+            PhysicalSection(t)
+        }
         if (t.kind == Kind.APP || t.kind == Kind.PROJECT || t.spec.isNotBlank() || t.repoUrl.isNotBlank()) {
             Spacer(Modifier.height(20.dp))
             BuildPanel(t, LocalOpenSettings.current)

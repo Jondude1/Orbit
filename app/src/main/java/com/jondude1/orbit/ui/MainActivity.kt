@@ -90,6 +90,11 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("dest")?.let { pendingDest.value = it }
     }
 
+    override fun onStop() {
+        super.onStop()
+        ThoughtStore.flushAsync()
+    }
+
     override fun onResume() {
         super.onResume()
         Updater.checkQuietly()
@@ -139,6 +144,7 @@ fun OrbitShell(requestedDest: String?, consumeDest: () -> Unit) {
     val content: @Composable (Modifier) -> Unit = { m ->
         Column(m) {
             UpdateBanner()
+            SaveErrorBanner()
             when (dest) {
                 Dest.HOME -> HomeScreen(
                     wide = wide,

@@ -357,3 +357,21 @@ fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content:
         .padding(20.dp)
     Box(m) { content() }
 }
+
+/** Shows only when the last save to the database failed, so a problem never goes unnoticed. */
+@Composable
+fun SaveErrorBanner() {
+    val err by ThoughtStore.saveError.collectAsState()
+    if (err == null) return
+    Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Orbit couldn't save your last change. It will keep trying.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { ThoughtStore.flushAsync() }) { Text("Try now") }
+        }
+    }
+}

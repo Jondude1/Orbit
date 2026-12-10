@@ -3,11 +3,23 @@ package com.jondude1.orbit.data
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class Kind(val label: String) {
+enum class Kind(val label: String, val physical: Boolean = false) {
     APP("App idea"),
     PROJECT("Project"),
     THOUGHT("Thought"),
-    LEARN("Learn");
+    LEARN("Learn"),
+
+    /** A change to the home. */
+    HOUSE("House", physical = true),
+
+    /** Something to make, often 3D printed. */
+    BUILD("Build", physical = true),
+
+    /** A repair or a maintenance job. */
+    FIX("Fix", physical = true),
+
+    /** Something to buy. */
+    GEAR("Gear", physical = true);
 
     companion object {
         fun from(s: String?): Kind = entries.firstOrNull { it.name == s } ?: THOUGHT
@@ -50,6 +62,13 @@ data class Thought(
     val spec: String = "",
     /** GitHub repo created for this idea, if any. */
     val repoUrl: String = "",
+    // ---- Physical side (only shown for physical kinds) ----
+    val size: Size = Size.SPARK,
+    /** Where in the house it goes, in the person's words (a room page link comes later). */
+    val place: String = "",
+    val parts: List<Part> = emptyList(),
+    val steps: List<Step> = emptyList(),
+    val photos: List<Media> = emptyList(),
 ) {
     val title: String
         get() = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
@@ -60,6 +79,18 @@ data class Thought(
             val first = lines.indexOfFirst { it.isNotBlank() }
             return if (first < 0) "" else lines.drop(first + 1).joinToString("\n").trim()
         }
+
+    /** Money still to spend on parts not owned yet, in cents. */
+    val toBuyCents: Long get() = parts.sumOf { it.toBuyCents }
+
+    /** True when any part has a cost, so a total means something. */
+    val hasCosts: Boolean get() = parts.any { it.costCents != null }
+
+    val stepsDone: Int get() = steps.count { it.done }
+
+    /** True when the card has anything on its physical side worth showing. */
+    val hasPhysical: Boolean
+        get() = kind.physical || place.isNotBlank() || parts.isNotEmpty() || steps.isNotEmpty() || photos.isNotEmpty()
 
     val isOpen: Boolean
         get() = status == Status.INBOX || status == Status.ORBITING || status == Status.ACTIVE
@@ -81,6 +112,11 @@ data class Thought(
         put("lastSurfacedAt", lastSurfacedAt)
         put("spec", spec)
         put("repoUrl", repoUrl)
+        put("size", size.name)
+        put("place", place)
+        put("parts", JSONArray().apply { parts.forEach { put(it.toJson()) } })
+        put("steps", JSONArray().apply { steps.forEach { put(it.toJson()) } })
+        put("photos", JSONArray().apply { photos.forEach { put(it.toJson()) } })
     }
 
     companion object {
@@ -107,6 +143,11 @@ data class Thought(
                 lastSurfacedAt = o.optLong("lastSurfacedAt", 0L),
                 spec = o.optString("spec"),
                 repoUrl = o.optString("repoUrl"),
+                size = Size.from(o.optString("size")),
+                place = o.optString("place"),
+                parts = o.optJSONArray("parts").mapObjects(Part::fromJson),
+                steps = o.optJSONArray("steps").mapObjects(Step::fromJson),
+                photos = o.optJSONArray("photos").mapObjects(Media::fromJson).filter { it.fileName.isNotBlank() },
             )
         }
     }
