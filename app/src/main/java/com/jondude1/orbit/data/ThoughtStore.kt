@@ -174,7 +174,7 @@ object ThoughtStore {
         persist()
     }
 
-    private suspend fun persist() = mutex.withLock {
+    private suspend fun persist(): Unit = mutex.withLock {
         val d = dao ?: return@withLock
         val now = _thoughts.value
         val byId = now.associateBy { it.id }
