@@ -1,12 +1,14 @@
 package com.jondude1.orbit.ai
 
-import com.jondude1.orbit.builder.AiProvider
 import com.jondude1.orbit.builder.BuildConfigState
+import com.jondude1.orbit.builder.HttpError
 import com.jondude1.orbit.data.Kind
 import com.jondude1.orbit.data.Part
 import com.jondude1.orbit.data.Size
 import com.jondude1.orbit.data.Step
 import com.jondude1.orbit.data.Thought
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -20,9 +22,11 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class AiTest {
-    private val both = BuildConfigState(provider = AiProvider.CLAUDE, claudeKey = "k", localUrl = "http://nexus:11434", localModel = "qwen")
-    private val nexusOnly = both.copy(claudeKey = "")
-    private val claudeOnly = both.copy(localUrl = "")
+    private val hub = BuildConfigState(hubUrl = "http://nexus:8765/")
+
+    private fun hubReply(text: String, model: String? = null) = JSONObject()
+        .put("choices", JSONArray().put(JSONObject().put("message", JSONObject().put("role", "assistant").put("content", text))))
+        .apply { if (model != null) put("model", model) }
 
     private fun thought(text: String = "Motion light in the hall", kind: Kind = Kind.HOUSE) =
         Thought(id = 1, text = text, kind = kind, createdAt = 0, updatedAt = 0, surfaceAt = 0)
@@ -42,54 +46,90 @@ class AiTest {
         ```
     """.trimIndent()
 
-    // ---- Who answers ---------------------------------------------------------
+    // ---- The Nexus hub -------------------------------------------------------
 
-    @Test fun nexusIsAskedFirstThenClaude() {
-        assertEquals(listOf(Ai.Brain.NEXUS, Ai.Brain.CLAUDE), Ai.plan(both))
-        assertEquals(listOf(Ai.Brain.NEXUS), Ai.plan(nexusOnly))
-        assertEquals(listOf(Ai.Brain.CLAUDE), Ai.plan(claudeOnly))
-        assertEquals(emptyList<Ai.Brain>(), Ai.plan(BuildConfigState()))
+    @Test fun everythingGoesToTheHub() {
+        assertEquals("http://nexus:8765/atlas/ask-claude", Ai.endpoint(hub))
+        assertEquals("http://nexus:8765/atlas/ask-claude", Ai.endpoint(BuildConfigState(hubUrl = " http://nexus:8765/atlas/ask-claude ")))
+        assertEquals("http://100.65.202.81:8765/atlas/ask-claude", Ai.endpoint(BuildConfigState()))
     }
 
-    @Test fun nexusAnswerIsUsedWhenGood() {
-        val asked = mutableListOf<Ai.Brain>()
-        val a = Ai.ask("s", "p", cfg = both, call = { b, _, _, _, _, _ -> asked += b; "fine" })
+    @Test fun requestIsOpenAiShaped() {
+        var sentTo = ""
+        var sent = JSONObject()
+        val a = Ai.ask("sys", "plan it", images = listOf(byteArrayOf(1, 2, 3)), maxTokens = 99, cfg = hub, call = { url, body ->
+            sentTo = url; sent = body; hubReply("fine", "hermes")
+        })
+        assertEquals("http://nexus:8765/atlas/ask-claude", sentTo)
+        assertEquals(99, sent.getInt("max_tokens"))
+        val messages = sent.getJSONArray("messages")
+        assertEquals("system", messages.getJSONObject(0).getString("role"))
+        assertEquals("sys", messages.getJSONObject(0).getString("content"))
+        val parts = messages.getJSONObject(1).getJSONArray("content")
+        assertEquals("plan it", parts.getJSONObject(0).getString("text"))
+        assertTrue(parts.getJSONObject(1).getJSONObject("image_url").getString("url").startsWith("data:image/jpeg;base64,"))
+        assertFalse(sent.has("model"))
         assertEquals("fine", a.text)
-        assertEquals("Nexus · qwen", a.source)
-        assertEquals(listOf(Ai.Brain.NEXUS), asked)
+        assertEquals("Nexus hub · hermes", a.source)
     }
 
-    @Test fun claudeStepsInWhenNexusFails() {
-        val a = Ai.ask("s", "p", cfg = both, call = { b, _, _, _, _, _ ->
-            if (b == Ai.Brain.NEXUS) throw java.io.IOException("Nexus is asleep") else "from claude"
+    @Test fun noKeyOrTokenIsSent() {
+        var sent = JSONObject()
+        Ai.ask("s", "p", cfg = hub, call = { _, body -> sent = body; hubReply("ok") })
+        val raw = sent.toString().lowercase()
+        assertFalse(raw.contains("key"))
+        assertFalse(raw.contains("token\""))
+    }
+
+    @Test fun replyWithoutAModelSaysTheHub() {
+        assertEquals("Nexus hub", Ai.ask("s", "p", cfg = hub, call = { _, _ -> hubReply("ok") }).source)
+    }
+
+    @Test fun contentAsPartsIsRead() {
+        val res = JSONObject().put("choices", JSONArray().put(JSONObject().put("message", JSONObject()
+            .put("content", JSONArray().put(JSONObject().put("type", "text").put("text", "a")).put(JSONObject().put("type", "text").put("text", "b"))))))
+        assertEquals("ab", Ai.parse(res).text)
+        assertEquals("", Ai.parse(JSONObject()).text)
+    }
+
+    @Test fun photosAreDroppedWhenTheHubWontTakeThem() {
+        val calls = mutableListOf<JSONObject>()
+        val a = Ai.ask("s", "p", images = listOf(byteArrayOf(9)), cfg = hub, call = { _, body ->
+            calls += body
+            if (calls.size == 1) throw HttpError(413, "HTTP 413: too big") else hubReply("words only")
         })
-        assertEquals("from claude", a.text)
-        assertEquals("Claude", a.source)
+        assertEquals("words only", a.text)
+        assertEquals(2, calls.size)
+        val second = calls[1].getJSONArray("messages").getJSONObject(1).get("content")
+        assertTrue(second is String && second.contains("couldn't be sent"))
     }
 
-    @Test fun claudeStepsInWhenNexusAnswerIsThin() {
-        val a = Ai.ask("s", "p", cfg = both, good = { Expander.parse(it)?.useful == true }, call = { b, _, _, _, _, _ ->
-            if (b == Ai.Brain.NEXUS) "{\"summary\": \"hmm\"}" else reply
-        })
-        assertEquals("Claude", a.source)
+    @Test fun nothingSetUpSaysWhatToDo() {
+        assertUnavailable("Settings") { Ai.ask("s", "p", cfg = BuildConfigState(hubUrl = " "), call = { _, _ -> hubReply("x") }) }
     }
 
-    @Test fun noBrainSaysWhatToSetUp() {
-        try {
-            Ai.ask("s", "p", cfg = BuildConfigState(), call = { _, _, _, _, _, _ -> "x" })
-            fail("expected AiUnavailable")
-        } catch (e: AiUnavailable) {
-            assertTrue(e.message!!.contains("Settings"))
+    @Test fun failuresComeBackAsPlainWords() {
+        assertUnavailable("Tailscale") { Ai.ask("s", "p", cfg = hub, call = { _, _ -> throw java.net.ConnectException("refused") }) }
+        assertUnavailable("Tailscale") { Ai.ask("s", "p", cfg = hub, call = { _, _ -> throw java.net.SocketTimeoutException("slow") }) }
+        assertUnavailable("Neither Hermes nor the Nexus brain") { Ai.ask("s", "p", cfg = hub, call = { _, _ -> throw HttpError(503, "HTTP 503") }) }
+        assertUnavailable("hub address") { Ai.ask("s", "p", cfg = hub, call = { _, _ -> throw HttpError(404, "HTTP 404") }) }
+        assertUnavailable("too little") { Ai.ask("s", "p", cfg = hub, good = { false }, call = { _, _ -> hubReply("hmm") }) }
+    }
+
+    @Test fun thinAnswersDontCount() {
+        assertUnavailable("too little") {
+            Ai.ask("s", "p", cfg = hub, good = { Expander.parse(it)?.useful == true }, call = { _, _ -> hubReply("{\"summary\": \"hmm\"}") })
         }
+        val ok = Ai.ask("s", "p", cfg = hub, good = { Expander.parse(it)?.useful == true }, call = { _, _ -> hubReply(reply) })
+        assertTrue(Expander.parse(ok.text)!!.useful)
     }
 
-    @Test fun everyFailureIsReported() {
+    private fun assertUnavailable(says: String, block: () -> Unit) {
         try {
-            Ai.ask("s", "p", cfg = both, call = { b, _, _, _, _, _ -> throw java.io.IOException("down $b") })
+            block()
             fail("expected AiUnavailable")
         } catch (e: AiUnavailable) {
-            assertTrue(e.message!!.contains("down NEXUS"))
-            assertTrue(e.message!!.contains("down CLAUDE"))
+            assertTrue("\"${e.message}\" should mention $says", e.message!!.contains(says))
         }
     }
 
@@ -142,10 +182,10 @@ class AiTest {
 
     @Test fun expandingAgainNeverShrinksTheCard() {
         val big = thought().copy(size = Size.PROJECT, notes = "my notes")
-        val t = Expander.apply(big, Expansion(steps = listOf("x"), size = Size.EXPANDED), "Nexus · qwen")
+        val t = Expander.apply(big, Expansion(steps = listOf("x"), size = Size.EXPANDED), "Nexus hub")
         assertEquals(Size.PROJECT, t.size)
         assertEquals("my notes", t.notes)
-        val spark = Expander.apply(thought(), Expansion(steps = listOf("x")), "Nexus · qwen")
+        val spark = Expander.apply(thought(), Expansion(steps = listOf("x")), "Nexus hub")
         assertEquals(Size.EXPANDED, spark.size)
     }
 

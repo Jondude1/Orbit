@@ -128,7 +128,7 @@ object Expander {
         )
     }
 
-    /** Blocking. Asks Nexus first, Claude if Nexus's answer isn't usable. */
+    /** Blocking. Asks the Nexus hub; only a usable plan counts. */
     fun expand(t: Thought, images: List<ByteArray>): Pair<Expansion, String> {
         val answer = Ai.ask(system, prompt(t), images, maxTokens = 2500, good = { parse(it)?.useful == true })
         return parse(answer.text)!! to answer.source

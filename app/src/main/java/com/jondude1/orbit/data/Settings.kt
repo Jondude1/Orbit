@@ -61,4 +61,6 @@ object Settings {
     fun putBool(key: String, value: Boolean) = prefs.edit().putBoolean(key, value).apply()
     fun getString(key: String, def: String = ""): String = prefs.getString(key, def) ?: def
     fun putString(key: String, value: String) = prefs.edit().putString(key, value).apply()
+    fun has(key: String): Boolean = prefs.contains(key)
+    fun remove(vararg keys: String) = prefs.edit().apply { keys.forEach { remove(it) } }.apply()
 }

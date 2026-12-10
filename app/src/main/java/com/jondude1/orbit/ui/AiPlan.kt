@@ -61,7 +61,7 @@ fun AiPlan(t: Thought) {
     var busy by remember(t.id) { mutableStateOf<String?>(null) }
     var error by remember(t.id) { mutableStateOf<String?>(null) }
     var guess by remember(t.id) { mutableStateOf<Pair<CardGuess, String>?>(null) }
-    val ready = Ai.plan(cfg).isNotEmpty()
+    val ready = cfg.aiReady
     val unnamed = t.title.isBlank() || t.title.lowercase() in PLACEHOLDER_TITLES
 
     fun run(what: String, job: suspend (Thought, List<ByteArray>) -> Unit) {
@@ -84,7 +84,7 @@ fun AiPlan(t: Thought) {
     SectionLabel("Plan it")
     if (!ready) {
         Text(
-            "Expand needs Nexus's address and model, or a Claude key.",
+            "Expand needs the Nexus hub's address.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

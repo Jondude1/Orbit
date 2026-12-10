@@ -2,10 +2,9 @@ package com.jondude1.orbit.builder
 
 import com.jondude1.orbit.data.Kind
 import com.jondude1.orbit.data.Thought
-import org.json.JSONArray
-import org.json.JSONObject
+import com.jondude1.orbit.ai.Ai
 
-/** Turns a captured idea into a one-page build spec using Claude or a local model. */
+/** Turns a captured idea into a one-page build spec through the Nexus hub. */
 object SpecWriter {
 
     private val system = """
@@ -47,65 +46,29 @@ object SpecWriter {
         if (t.kind == Kind.APP) appendLine("Target: Android phone and Samsung Galaxy Tab (large screen) friendly.")
     }
 
-    /** Blocking. Call from Dispatchers.IO. */
-    fun write(t: Thought, cfg: BuildConfigState = BuildSetup.current): String {
-        val text = when (cfg.provider) {
-            AiProvider.CLAUDE -> claude(cfg, userPrompt(t))
-            AiProvider.LOCAL -> local(cfg, userPrompt(t))
-        }
-        return clean(text)
-    }
-
-    private fun claude(cfg: BuildConfigState, prompt: String): String {
-        require(cfg.claudeKey.isNotBlank()) { "Add your Claude API key in Settings → Build" }
-        val body = JSONObject()
-            .put("model", cfg.claudeModel.ifBlank { BuildConfigState.DEFAULT_CLAUDE_MODEL })
-            .put("max_tokens", 2000)
-            .put("system", system)
-            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", prompt)))
-        val res = Http.json(
-            "POST", "https://api.anthropic.com/v1/messages",
-            headers = mapOf("x-api-key" to cfg.claudeKey, "anthropic-version" to "2023-06-01"),
-            body = body,
-            readTimeoutMs = 120_000,
-        )
-        val content = res.optJSONArray("content") ?: error("Empty reply from Claude")
-        return buildString {
-            for (i in 0 until content.length()) {
-                val block = content.getJSONObject(i)
-                if (block.optString("type") == "text") append(block.optString("text"))
-            }
-        }
-    }
-
-    /** Any OpenAI-compatible server: Ollama, LM Studio, llama.cpp, vLLM… */
-    private fun local(cfg: BuildConfigState, prompt: String): String {
-        require(cfg.localUrl.isNotBlank() && cfg.localModel.isNotBlank()) { "Add your local AI address and model in Settings → Build" }
-        val base = cfg.localUrl.trim().trimEnd('/').removeSuffix("/v1")
-        val body = JSONObject()
-            .put("model", cfg.localModel)
-            .put("stream", false)
-            .put("messages", JSONArray()
-                .put(JSONObject().put("role", "system").put("content", system))
-                .put(JSONObject().put("role", "user").put("content", prompt)))
-        val res = Http.json("POST", "$base/v1/chat/completions", body = body, readTimeoutMs = 300_000)
-        return res.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content")
-            ?: error("Empty reply from local AI")
-    }
+    /** Blocking. Call from Dispatchers.IO. Asks the Nexus hub, like the rest of Orbit's AI. */
+    fun write(t: Thought, cfg: BuildConfigState = BuildSetup.current): String =
+        clean(Ai.ask(system, userPrompt(t), maxTokens = 2000, cfg = cfg).text)
 
     /** Drop code fences and any "thinking" a local model leaks before the spec. */
-    private fun clean(raw: String): String {
+    internal fun clean(raw: String): String {
         var s = raw.replace(Regex("(?s)<think>.*?</think>"), "").trim()
         s = s.removePrefix("```markdown").removePrefix("```md").removePrefix("```").removeSuffix("```").trim()
         val h1 = s.indexOf("# ")
         if (h1 > 0 && s.substring(0, h1).isNotBlank() && !s.substring(0, h1).contains("\n#")) s = s.substring(h1)
-        if (s.isBlank()) error("The AI sent back an empty spec")
+        if (s.isBlank()) error("The Nexus hub sent back an empty spec")
         return s
     }
 
     /** The "# Name" line of a spec, if it has one. */
     fun nameFrom(spec: String): String? =
         spec.lineSequence().firstOrNull { it.startsWith("# ") }?.removePrefix("# ")?.trim()?.takeIf { it.isNotBlank() }
+
+    /** Names for the repo, from the spec's title or what the person typed. */
+    fun repoName(name: String): String =
+        name.split(Regex("[^A-Za-z0-9]+")).filter { it.isNotBlank() }
+            .joinToString("") { w -> w.replaceFirstChar { it.uppercase() } }
+            .ifBlank { "NewApp" }.take(60)
 
     /** The "> one-liner" of a spec, if it has one. */
     fun summaryFrom(spec: String): String? =
