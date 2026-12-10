@@ -117,13 +117,14 @@ class PutToRestTest {
             it.copy(
                 tools = listOf("Drill"), toPrint = listOf("Bracket"), questions = listOf("Which bulb?"),
                 aiSource = "Nexus · qwen", restNote = "why", restedAt = 9, season = Season.FALL,
-                repeatDays = 365, lastDoneAt = 8,
+                repeatDays = 365, lastDoneAt = 8, roomUid = "room-1", system = HouseSystem.SOLAR.name, author = "Jenna",
                 parts = listOf(Part(name = "Bulb", suggested = true)),
                 steps = listOf(Step(text = "Kill power", suggested = true)),
             )
         }
         val s = stored(t.id)
         assertEquals(ThoughtStore.get(t.id), s)
-        assertEquals(s, Thought.fromJson(JSONObject(s.toJson().toString())))
+        // A backup carries everything but sync's own bookkeeping, which a restore sets afresh.
+        assertEquals(s.copy(fieldTimes = emptyMap(), dirty = false), Thought.fromJson(JSONObject(s.toJson().toString())))
     }
 }
