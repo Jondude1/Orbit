@@ -91,6 +91,8 @@ fun RoomPage(
     var notes by remember(uid) { mutableStateOf(room.notes) }
     var modelOpen by remember { mutableStateOf(false) }
     var measuring by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
+    val arOk = com.jondude1.orbit.ar.rememberArSupported()
 
     LazyColumn(modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
@@ -130,7 +132,10 @@ fun RoomPage(
                 Note("Not measured yet.")
             } else {
                 Note("Measure the room to place ideas in it and see whether they fit.")
-                TextButton(onClick = { measuring = true }) { Text("Measure this room") }
+                Row {
+                    if (arOk) TextButton(onClick = { scanning = true }) { Text("Scan it with the camera") }
+                    TextButton(onClick = { measuring = true }) { Text(if (arOk) "Type in its size" else "Measure this room") }
+                }
             }
             Spacer(Modifier.height(16.dp))
             SectionLabel("Add an idea for this room")
@@ -165,7 +170,8 @@ fun RoomPage(
     }
 
     if (modelOpen) RoomModelDialog(uid, onOpenIdea = { id -> modelOpen = false; onOpen(id) }, onDismiss = { modelOpen = false })
-    if (measuring) MeasureRoomDialog(room, onDismiss = { measuring = false })
+    if (measuring) MeasureRoomDialog(room, onDismiss = { measuring = false }, onScan = if (arOk) ({ measuring = false; scanning = true }) else null)
+    if (scanning) RoomScanDialog(room, onDismiss = { scanning = false })
     if (editing) {
         RoomDialog("Rename room", room.name, room.floor, onDismiss = { editing = false }) { name, floor ->
             editing = false

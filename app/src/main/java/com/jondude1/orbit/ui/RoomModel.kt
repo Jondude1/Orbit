@@ -136,6 +136,10 @@ private fun RoomModel(roomUid: String, focus: Pick?, onOpenIdea: (Long) -> Unit,
     var joining by remember { mutableStateOf(false) }
     var pickingIdea by remember { mutableStateOf(false) }
     var pickingThing by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
+    var fullSize by remember { mutableStateOf<Pick.Idea?>(null) }
+    var showFullSize by remember { mutableStateOf(false) }
+    val arOk = com.jondude1.orbit.ar.rememberArSupported()
     val viewState = remember { ModelViewState() }
 
     // The model is drawn in the room's own inches, so its place on the floor is left out here.
@@ -275,7 +279,8 @@ private fun RoomModel(roomUid: String, focus: Pick?, onOpenIdea: (Long) -> Unit,
                             if (pair == null) {
                                 selected = null
                             } else {
-                                IdeaPanel(room, pair.thought, livePlaced(pair.placed, pair.thought.id), checksFor[pair.placed.id].orEmpty(), owner, onOpenIdea) { selected = null }
+                                IdeaPanel(room, pair.thought, livePlaced(pair.placed, pair.thought.id), checksFor[pair.placed.id].orEmpty(), owner, onOpenIdea,
+                                    onFullSize = if (arOk) ({ fullSize = s; showFullSize = true }) else null) { selected = null }
                             }
                         }
                         is Pick.ThingAt -> {
@@ -299,6 +304,8 @@ private fun RoomModel(roomUid: String, focus: Pick?, onOpenIdea: (Long) -> Unit,
                             onJoin = { joining = true },
                             onPlaceIdea = { pickingIdea = true },
                             onPlaceThing = { pickingThing = true },
+                            onScan = if (arOk) ({ scanning = true }) else null,
+                            onFullSize = if (arOk && room.measured) ({ fullSize = null; showFullSize = true }) else null,
                         )
                     }
                 }
@@ -345,7 +352,9 @@ private fun RoomModel(roomUid: String, focus: Pick?, onOpenIdea: (Long) -> Unit,
         if (v != null) saveVerdict(sel, v)
     }
 
-    if (measuring) MeasureRoomDialog(room, onDismiss = { measuring = false })
+    if (measuring) MeasureRoomDialog(room, onDismiss = { measuring = false }, onScan = if (arOk) ({ measuring = false; scanning = true }) else null)
+    if (scanning) RoomScanDialog(room, onDismiss = { scanning = false })
+    if (showFullSize) ArPreviewDialog(roomUid, fullSize, onDismiss = { showFullSize = false })
     if (joining) JoinRoomDialog(room, allRooms, onDismiss = { joining = false })
     if (pickingIdea) {
         IdeaPicker(thoughts, roomUid, onDismiss = { pickingIdea = false }) { id ->
@@ -426,6 +435,8 @@ private fun RoomPanel(
     onJoin: () -> Unit,
     onPlaceIdea: () -> Unit,
     onPlaceThing: () -> Unit,
+    onScan: (() -> Unit)?,
+    onFullSize: (() -> Unit)?,
 ) {
     Text("The room", style = MaterialTheme.typography.titleMedium)
     Spacer(Modifier.height(4.dp))
@@ -447,7 +458,16 @@ private fun RoomPanel(
         }
         Spacer(Modifier.height(16.dp))
     }
-    OutlinedButton(onClick = onMeasure) { Text(if (room.measured) "Change its size and shape" else "Measure this room") }
+    onFullSize?.let {
+        Button(onClick = it) { Text("See it at full size") }
+        Note("Through the camera, with every placed idea standing where it would go.")
+        Spacer(Modifier.height(12.dp))
+    }
+    onScan?.let {
+        OutlinedButton(onClick = it) { Text(if (room.measured) "Scan it again with the camera" else "Scan it with the camera") }
+        Spacer(Modifier.height(8.dp))
+    }
+    OutlinedButton(onClick = onMeasure) { Text(if (room.measured) "Change its size and shape" else "Type in its size") }
     if (room.measured) {
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = onJoin) { Text("Line it up with another room") }
@@ -493,6 +513,7 @@ private fun IdeaPanel(
     checks: List<Check>,
     owner: Boolean,
     onOpenIdea: (Long) -> Unit,
+    onFullSize: (() -> Unit)?,
     onDone: () -> Unit,
 ) {
     val verdict = Model.current(p, checks)
@@ -516,6 +537,10 @@ private fun IdeaPanel(
     Spacer(Modifier.height(12.dp))
     SectionLabel("What the model measured")
     checks.forEach { CheckRow(it) }
+    onFullSize?.let {
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = it) { Text("See it at full size") }
+    }
 
     Spacer(Modifier.height(16.dp))
     if (!owner) {
@@ -771,7 +796,7 @@ private fun ThingPicker(things: List<Pair<String, String>>, onDismiss: () -> Uni
  * with corners. The phone scan fills the same shape in later.
  */
 @Composable
-fun MeasureRoomDialog(room: Room, onDismiss: () -> Unit) {
+fun MeasureRoomDialog(room: Room, onDismiss: () -> Unit, onScan: (() -> Unit)? = null) {
     val existing = room.shape
     val wasRect = existing.outline.size == 4
     var walls by remember { mutableStateOf(!wasRect && existing.hasOutline) }
@@ -836,6 +861,10 @@ fun MeasureRoomDialog(room: Room, onDismiss: () -> Unit) {
                 OutlinedTextField(ceiling, { ceiling = it }, label = { Text("Ceiling height") }, singleLine = true, isError = ceil == null, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 Note("Type 12' 6\", 150, or 381 cm. Doors, windows and outlets go on in the model.")
+                onScan?.let {
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = it) { Text("Scan it with the camera instead") }
+                }
             }
         },
         confirmButton = {
