@@ -798,7 +798,7 @@ fun MeasureRoomDialog(room: Room, onDismiss: () -> Unit) {
         if (w == null || d == null) null else RoomShape.rectangle(w, d).outline
     }
     val gap = if (walls) runs.map { (l, r) -> Length.parse(l)?.let { Walls.Run(it, r) } }.takeIf { it.none { x -> x == null } && it.size >= 3 }
-        ?.let { Walls.outline(it.filterNotNull()).gap } else 0.0
+        ?.let { Walls.outline(it.filterNotNull()).gap } ?: 0.0 else 0.0
 
     AlertDialog(
         onDismissRequest = onDismiss,

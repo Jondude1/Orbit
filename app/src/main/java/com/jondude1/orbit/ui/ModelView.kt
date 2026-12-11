@@ -389,7 +389,7 @@ private fun DrawScope.drawPlan(
         if (showLengths) {
             s.walls.forEachIndexed { i, w ->
                 if (w.length < 18) return@forEachIndexed
-                val mid = w.mid + s.inward(i) * -14.0 / view.plan.scale
+                val mid = w.mid + s.inward(i) * (-14.0 / view.plan.scale)
                 label(Length.text(w.length), view.plan.toScreen(s.toFloor(mid)), TextStyle(color = OrbitColors.muted, fontSize = 10.sp))
             }
         }
@@ -474,7 +474,7 @@ private fun DrawScope.drawDollhouse(
         val pts = s.outline.map { sp(s.toFloor(it), 0.0) }
         if (pts.any { it == null }) continue
         drawPath(path(pts.filterNotNull()), OrbitColors.surfaceHigh)
-        drawPath(path(pts.filterNotNull()), OrbitColors.outline, style = Stroke(1.5f))
+        drawPath(path(pts.filterNotNull()), ModelOutline, style = Stroke(1.5f))
     }
     for (m in placed) {
         val r = roomOf(m.roomUid, rooms) ?: continue
@@ -510,7 +510,7 @@ private fun DrawScope.drawDollhouse(
             val quad = listOf(sp(a, 0.0), sp(b, 0.0), sp(b, top), sp(a, top))
             if (quad.any { it == null }) return@forEachIndexed
             val depth = view.depth(mid, top / 2)
-            faces += Face(quad.filterNotNull(), shade(OrbitColors.surfaceHighest, out).copy(alpha = if (near) 0.95f else 0.92f), OrbitColors.outline, depth)
+            faces += Face(quad.filterNotNull(), shade(OrbitColors.surfaceHighest, out).copy(alpha = if (near) 0.95f else 0.92f), ModelOutline, depth)
             if (!near) {
                 // Doors and windows on this wall, a hair in front of it.
                 for (o in s.openings.filter { it.wall == i }) {
@@ -527,7 +527,7 @@ private fun DrawScope.drawDollhouse(
                         OpeningKind.DOOR -> OrbitColors.surface
                         OpeningKind.OPENING -> OrbitColors.bg
                     }
-                    faces += Face(q.filterNotNull(), fill, if (selected is Pick.Door && selected.id == o.id) OrbitColors.amber else OrbitColors.outline, depth - 0.5)
+                    faces += Face(q.filterNotNull(), fill, if (selected is Pick.Door && selected.id == o.id) OrbitColors.amber else ModelOutline, depth - 0.5)
                 }
             }
         }
@@ -556,7 +556,7 @@ private fun DrawScope.drawDollhouse(
     for (t in things) {
         val r = roomOf(t.roomUid, rooms) ?: continue
         val isSel = selected is Pick.ThingAt && selected.uid == t.uid
-        box(t.spot.footprint().map(r.shape::toFloor), t.spot.z, t.spot.top, OrbitColors.muted.copy(alpha = 0.85f), if (isSel) OrbitColors.amber else OrbitColors.outline, if (isSel) 3f else 1.2f)
+        box(t.spot.footprint().map(r.shape::toFloor), t.spot.z, t.spot.top, OrbitColors.muted.copy(alpha = 0.85f), if (isSel) OrbitColors.amber else ModelOutline, if (isSel) 3f else 1.2f)
     }
     for (m in placed) {
         if (m.placed.shape != PlacedShape.BOX) continue
@@ -581,3 +581,6 @@ private fun DrawScope.drawDollhouse(
         sp(r.shape.toFloor(p.center), p.top + 8)?.let { label(p.name.ifBlank { m.title }.take(28), it, TextStyle(color = OrbitColors.text, fontSize = 11.sp)) }
     }
 }
+
+/** Edges of walls and boxes in the 3D view. */
+private val ModelOutline = androidx.compose.ui.graphics.Color(0xFF3A4166)
