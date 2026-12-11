@@ -1,5 +1,12 @@
 package com.jondude1.orbit.ui
 
+import com.jondude1.orbit.data.Household
+import com.jondude1.orbit.house.Checks
+import com.jondude1.orbit.house.Geo
+import com.jondude1.orbit.house.Model
+import com.jondude1.orbit.house.Placed
+import com.jondude1.orbit.house.Pt
+import com.jondude1.orbit.house.Snap
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -99,6 +106,8 @@ fun PhysicalSection(t: Thought) {
 
     Spacer(Modifier.height(16.dp))
     RoomAndSystem(t)
+
+    InTheModel(t)
 
     Spacer(Modifier.height(12.dp))
     OutlinedTextField(
@@ -494,4 +503,49 @@ private fun StepsList(t: Thought) {
         },
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+
+/** Where the idea is placed in the measured rooms, with each spot's verdict. */
+@Composable
+private fun InTheModel(t: Thought) {
+    val allRooms by HouseStore.allRooms.collectAsState()
+    val allThings by HouseStore.allThings.collectAsState()
+    val thoughts by ThoughtStore.thoughts.collectAsState()
+    val me by Household.me.collectAsState()
+    var open by remember { mutableStateOf<Pair<String, Pick?>?>(null) }
+    val room = allRooms.firstOrNull { it.uid == t.roomUid && it.deletedAt == 0L }
+    val placements = t.placements.mapNotNull { p ->
+        val r = allRooms.firstOrNull { it.uid == p.roomUid && it.deletedAt == 0L && it.measured } ?: return@mapNotNull null
+        Triple(r, p, Model.current(p, Checks.run(p, Model.scene(r, t, p, thoughts, allThings, allRooms))))
+    }
+    if (placements.isEmpty() && room?.measured != true) return
+
+    Spacer(Modifier.height(12.dp))
+    SectionLabel("In the model")
+    placements.forEach { (r, p, v) ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(v.call.label, color = callColor(v.call), style = MaterialTheme.typography.titleSmall, modifier = Modifier.width(64.dp))
+            Column(Modifier.weight(1f)) {
+                Text(if (placements.size > 1 || p.name != t.title) "${p.name} · ${r.name}" else r.name, style = MaterialTheme.typography.bodyLarge)
+                Text(v.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        TextButton(onClick = { open = r.uid to Pick.Idea(t.id, p.id) }) { Text("See it in the model") }
+    }
+    if (placements.isEmpty() && room != null && !me.guest) {
+        Text(
+            "${room.name} is measured. Place the idea there to see whether it fits.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = {
+            val placed = Snap.box(Placed.starter(room.uid, t.title.take(40), room.shape.copy(origin = Pt.ZERO, turn = 0.0).let { Geo.centroid(it.outline) }), room.shape.copy(origin = Pt.ZERO, turn = 0.0))
+            ThoughtStore.update(t.id) { it.copy(placements = it.placements + placed) }
+            open = room.uid to Pick.Idea(t.id, placed.id)
+        }) { Text("Place it in ${room.name}") }
+    }
+    open?.let { (uid, pick) ->
+        RoomModelDialog(uid, focus = pick, onOpenIdea = { open = null }, onDismiss = { open = null })
+    }
 }

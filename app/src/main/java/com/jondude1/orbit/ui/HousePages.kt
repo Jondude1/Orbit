@@ -89,6 +89,8 @@ fun RoomPage(
     var thingOpen by remember { mutableStateOf<Thing?>(null) }
     var addingThing by remember { mutableStateOf(false) }
     var notes by remember(uid) { mutableStateOf(room.notes) }
+    var modelOpen by remember { mutableStateOf(false) }
+    var measuring by remember { mutableStateOf(false) }
 
     LazyColumn(modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
@@ -112,6 +114,23 @@ fun RoomPage(
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth(),
                 )
+            }
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("The model")
+            if (room.measured) {
+                val placedCount = thoughts.sumOf { t -> if (t.isOpen) t.placements.count { it.roomUid == uid } else 0 }
+                RoomModelPreview(room, Modifier.fillMaxWidth().height(220.dp)) { modelOpen = true }
+                Spacer(Modifier.height(4.dp))
+                Note(
+                    "${com.jondude1.orbit.house.Length.sqft(room.shape.area)} · " +
+                        (if (placedCount == 1) "1 idea placed" else "$placedCount ideas placed")
+                )
+                TextButton(onClick = { modelOpen = true }) { Text("Open the model") }
+            } else if (me.guest) {
+                Note("Not measured yet.")
+            } else {
+                Note("Measure the room to place ideas in it and see whether they fit.")
+                TextButton(onClick = { measuring = true }) { Text("Measure this room") }
             }
             Spacer(Modifier.height(16.dp))
             SectionLabel("Add an idea for this room")
@@ -145,6 +164,8 @@ fun RoomPage(
         item { Spacer(Modifier.height(32.dp)) }
     }
 
+    if (modelOpen) RoomModelDialog(uid, onOpenIdea = { id -> modelOpen = false; onOpen(id) }, onDismiss = { modelOpen = false })
+    if (measuring) MeasureRoomDialog(room, onDismiss = { measuring = false })
     if (editing) {
         RoomDialog("Rename room", room.name, room.floor, onDismiss = { editing = false }) { name, floor ->
             editing = false

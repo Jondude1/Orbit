@@ -1,5 +1,7 @@
 package com.jondude1.orbit.data
 
+import com.jondude1.orbit.house.RoomShape
+import com.jondude1.orbit.house.Spot
 import org.json.JSONObject
 
 /** The parts of a house that have their own page: what runs through it rather than what's in one room. */
@@ -30,8 +32,12 @@ data class Room(
     val deletedAt: Long = 0L,
     val fieldTimes: Map<String, Long> = emptyMap(),
     val dirty: Boolean = false,
+    /** Its measured shape (empty until measured or scanned). */
+    val shape: RoomShape = RoomShape.EMPTY,
 ) {
     val fromHomeAssistant: Boolean get() = haAreaId.isNotBlank()
+
+    val measured: Boolean get() = shape.hasOutline
 
     fun syncFields(): JSONObject = JSONObject().apply {
         put("name", name)
@@ -40,6 +46,7 @@ data class Room(
         put("haAreaId", haAreaId)
         put("createdAt", createdAt)
         put("deleted", deletedAt)
+        put("shape", shape.toText())
     }
 
     companion object {
@@ -54,6 +61,7 @@ data class Room(
             deletedAt = o.optLong("deleted", 0L),
             fieldTimes = local?.fieldTimes ?: emptyMap(),
             dirty = local?.dirty ?: false,
+            shape = if (o.has("shape")) RoomShape.fromText(o.optString("shape")) else local?.shape ?: RoomShape.EMPTY,
         )
     }
 }
@@ -74,6 +82,8 @@ data class Thing(
     val deletedAt: Long = 0L,
     val fieldTimes: Map<String, Long> = emptyMap(),
     val dirty: Boolean = false,
+    /** Where it stands in its room, once placed in the model. */
+    val spot: Spot? = null,
 ) {
     val fromHomeAssistant: Boolean get() = haDeviceId.isNotBlank()
 
@@ -87,6 +97,7 @@ data class Thing(
         put("haDeviceId", haDeviceId)
         put("createdAt", createdAt)
         put("deleted", deletedAt)
+        put("spot", spot?.toText().orEmpty())
     }
 
     companion object {
@@ -104,6 +115,7 @@ data class Thing(
             deletedAt = o.optLong("deleted", 0L),
             fieldTimes = local?.fieldTimes ?: emptyMap(),
             dirty = local?.dirty ?: false,
+            spot = if (o.has("spot")) Spot.fromText(o.optString("spot")) else local?.spot,
         )
     }
 }

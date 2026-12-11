@@ -11,6 +11,9 @@ import com.jondude1.orbit.data.Step
 import com.jondude1.orbit.data.SyncFields
 import com.jondude1.orbit.data.Thing
 import com.jondude1.orbit.data.Thought
+import com.jondude1.orbit.house.Placed
+import com.jondude1.orbit.house.RoomShape
+import com.jondude1.orbit.house.Spot
 import org.json.JSONArray
 
 fun Thought.toStored(): StoredThought = StoredThought(
@@ -48,6 +51,7 @@ fun Thought.toStored(): StoredThought = StoredThought(
         author = author,
         fieldTimes = SyncFields.timesToJson(fieldTimes),
         dirty = dirty,
+        placementsJson = Placed.listToText(placements),
     ),
     parts = parts.mapIndexed { i, p ->
         PartEntity(p.id, id, i, p.name, p.quantity, p.costCents, p.costDate, p.owned, p.store, p.suggested)
@@ -103,15 +107,18 @@ fun StoredThought.toThought(): Thought {
         author = t.author,
         fieldTimes = SyncFields.timesFromJson(t.fieldTimes),
         dirty = t.dirty,
+        placements = Placed.listFromText(t.placementsJson),
     )
 }
 
-fun Room.toEntity() = RoomEntity(uid, name, floor, notes, haAreaId, createdAt, updatedAt, deletedAt, SyncFields.timesToJson(fieldTimes), dirty)
+fun Room.toEntity() =
+    RoomEntity(uid, name, floor, notes, haAreaId, createdAt, updatedAt, deletedAt, SyncFields.timesToJson(fieldTimes), dirty, shape.toText())
 
-fun RoomEntity.toRoom() = Room(uid, name, floor, notes, haAreaId, createdAt, updatedAt, deletedAt, SyncFields.timesFromJson(fieldTimes), dirty)
+fun RoomEntity.toRoom() =
+    Room(uid, name, floor, notes, haAreaId, createdAt, updatedAt, deletedAt, SyncFields.timesFromJson(fieldTimes), dirty, RoomShape.fromText(shape))
 
 fun Thing.toEntity() =
-    ThingEntity(uid, name, roomUid, system, model, maker, notes, haDeviceId, createdAt, updatedAt, deletedAt, SyncFields.timesToJson(fieldTimes), dirty)
+    ThingEntity(uid, name, roomUid, system, model, maker, notes, haDeviceId, createdAt, updatedAt, deletedAt, SyncFields.timesToJson(fieldTimes), dirty, spot?.toText().orEmpty())
 
 fun ThingEntity.toThing() =
-    Thing(uid, name, roomUid, system, model, maker, notes, haDeviceId, createdAt, updatedAt, deletedAt, SyncFields.timesFromJson(fieldTimes), dirty)
+    Thing(uid, name, roomUid, system, model, maker, notes, haDeviceId, createdAt, updatedAt, deletedAt, SyncFields.timesFromJson(fieldTimes), dirty, Spot.fromText(spot))

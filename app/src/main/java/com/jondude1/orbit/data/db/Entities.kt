@@ -46,6 +46,9 @@ data class ThoughtEntity(
     @ColumnInfo(name = "field_times", defaultValue = "'{}'") val fieldTimes: String = "{}",
     /** Changed since the last sync. Everything from before sync starts out changed, so it gets sent once. */
     @ColumnInfo(defaultValue = "1") val dirty: Boolean = true,
+    // ---- Added in database version 4 ----
+    /** JSON array of the objects the idea places in rooms. */
+    @ColumnInfo(name = "placements_json", defaultValue = "'[]'") val placementsJson: String = "[]",
 )
 
 @Entity(
@@ -130,6 +133,8 @@ data class RoomEntity(
     @ColumnInfo(name = "deleted_at") val deletedAt: Long,
     @ColumnInfo(name = "field_times") val fieldTimes: String,
     val dirty: Boolean,
+    /** Added in version 4: the measured shape, as JSON ("" until measured). */
+    @ColumnInfo(defaultValue = "''") val shape: String = "",
 )
 
 @Entity(tableName = "things", indices = [Index("room_uid")])
@@ -147,6 +152,8 @@ data class ThingEntity(
     @ColumnInfo(name = "deleted_at") val deletedAt: Long,
     @ColumnInfo(name = "field_times") val fieldTimes: String,
     val dirty: Boolean,
+    /** Added in version 4: where it stands in its room and how big it is, as JSON ("" when not placed). */
+    @ColumnInfo(defaultValue = "''") val spot: String = "",
 )
 
 /** An idea deleted on this device, waiting to tell the others. */
