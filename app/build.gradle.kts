@@ -90,6 +90,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("com.google.ar:core:1.46.0")
 
     val room = "2.6.1"
     implementation("androidx.room:room-runtime:$room")
