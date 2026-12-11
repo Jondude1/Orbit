@@ -122,4 +122,41 @@ class DatabaseUpgradeTest {
             db.close()
         }
     }
+
+    @Test fun releaseThreeHouseOpensUnmeasuredWithNothingPlaced() {
+        createVersion(3).apply {
+            insert("thoughts", null, ContentValues().apply {
+                put("id", 4L); put("text", "Sensor by the couch"); put("kind", "HOUSE"); put("spark", 1)
+                put("status", "ORBITING"); put("next_step", ""); put("notes", ""); put("tags_json", "[]")
+                put("created_at", 1L); put("updated_at", 2L); put("surface_at", 0L); put("interval_days", 1)
+                put("surfaced_count", 0); put("last_surfaced_at", 0L); put("spec", ""); put("repo_url", "")
+                put("size", "SPARK"); put("place", ""); put("uid", "t-4"); put("room_uid", "r-1")
+            })
+            insert("rooms", null, ContentValues().apply {
+                put("uid", "r-1"); put("name", "Living room"); put("floor", "Main"); put("notes", ""); put("ha_area_id", "")
+                put("created_at", 1L); put("updated_at", 1L); put("deleted_at", 0L); put("field_times", "{}"); put("dirty", 0)
+            })
+            insert("things", null, ContentValues().apply {
+                put("uid", "th-1"); put("name", "Couch"); put("room_uid", "r-1"); put("system", ""); put("model", ""); put("maker", "")
+                put("notes", ""); put("ha_device_id", ""); put("created_at", 1L); put("updated_at", 1L); put("deleted_at", 0L)
+                put("field_times", "{}"); put("dirty", 0)
+            })
+            close()
+        }
+        val db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), OrbitDatabase::class.java, name)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val thought = runBlocking { db.dao().loadAll() }.single().toThought()
+            assertEquals("r-1", thought.roomUid)
+            assertTrue(thought.placements.isEmpty())
+            val room = runBlocking { db.dao().rooms() }.single().toRoom()
+            assertEquals("Living room", room.name)
+            assertFalse(room.measured)
+            val thing = runBlocking { db.dao().things() }.single().toThing()
+            assertEquals(null, thing.spot)
+        } finally {
+            db.close()
+        }
+    }
 }

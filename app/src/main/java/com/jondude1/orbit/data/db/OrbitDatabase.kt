@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ThoughtEntity::class, PartEntity::class, StepEntity::class, MediaEntity::class, MetaEntity::class,
         RoomEntity::class, ThingEntity::class, TombstoneEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
     autoMigrations = [
         // 1 -> 2: tools, things to print, open questions, AI source, rest note, season,
@@ -22,6 +22,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         // 2 -> 3: rooms, things, delete markers, and each idea's sync id, room, system and
         // author. Every existing idea gets its own sync id and is sent on the first sync.
         AutoMigration(from = 2, to = 3, spec = OrbitDatabase.GiveIdeasSyncIds::class),
+        // 3 -> 4: room shapes, where things stand, and objects ideas place in rooms.
+        // Only adds columns with defaults.
+        AutoMigration(from = 3, to = 4),
     ],
 )
 abstract class OrbitDatabase : RoomDatabase() {

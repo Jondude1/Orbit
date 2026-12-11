@@ -1,5 +1,8 @@
 package com.jondude1.orbit.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -182,6 +185,12 @@ private fun HouseOverview(
         val showFloors = byFloor.keys.any { it.isNotBlank() }
         byFloor.forEach { (floor, list) ->
             if (showFloors) item(key = "floor:$floor") { SectionLabel(floor.ifBlank { "Other" }, Modifier.padding(top = 12.dp)) }
+            val measured = list.filter { it.measured }
+            if (measured.isNotEmpty()) {
+                item(key = "plan:$floor") {
+                    FloorPlanCard(measured, thoughts, things) { uid -> onPick(HousePage.RoomPage(uid)) }
+                }
+            }
             items(list, key = { "room:${it.uid}" }) { r ->
                 val ideas = physical.count { it.roomUid == r.uid && it.isOpen }
                 val count = things.count { it.roomUid == r.uid }
@@ -426,3 +435,48 @@ fun RoomDialog(
 
 /** A room's name with its floor, for pickers and page titles. */
 fun Room.label(): String = if (floor.isBlank()) name else "$name · $floor"
+
+
+/** The measured rooms of one floor, laid out where they've been lined up. Tapping a room opens it. */
+@Composable
+private fun FloorPlanCard(
+    rooms: List<com.jondude1.orbit.data.Room>,
+    thoughts: List<com.jondude1.orbit.data.Thought>,
+    things: List<com.jondude1.orbit.data.Thing>,
+    onRoom: (String) -> Unit,
+) {
+    val state = remember { ModelViewState() }
+    val modelRooms = rooms.map { ModelRoom(it.uid, it.name, it.shape) }
+    val placed = rooms.flatMap { r ->
+        com.jondude1.orbit.house.Model.placedIn(r.uid, thoughts).map { (t, p) -> ModelPlaced(t.id, t.title, r.uid, p, p.verdict?.call) }
+    }
+    val spots = things.mapNotNull { th ->
+        val s = th.spot ?: return@mapNotNull null
+        if (rooms.none { it.uid == th.roomUid }) null else ModelThing(th.uid, th.name, th.roomUid, s)
+    }
+    Box(
+        Modifier.fillMaxWidth().height(if (rooms.size > 1) 260.dp else 180.dp).padding(vertical = 4.dp)
+            .clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainer)
+    ) {
+        ModelView(
+            rooms = modelRooms,
+            things = spots,
+            placed = placed,
+            mode = ViewMode.PLAN,
+            selected = null,
+            state = state,
+            showLengths = false,
+            modifier = Modifier.fillMaxSize(),
+            onTap = { _, hit ->
+                when (hit) {
+                    is Pick.RoomAt -> onRoom(hit.uid)
+                    is Pick.Idea -> placed.firstOrNull { it.thoughtId == hit.thoughtId }?.let { onRoom(it.roomUid) }
+                    is Pick.ThingAt -> spots.firstOrNull { it.uid == hit.uid }?.let { onRoom(it.roomUid) }
+                    is Pick.Door -> onRoom(hit.roomUid)
+                    is Pick.Fixture -> onRoom(hit.roomUid)
+                    null -> Unit
+                }
+            },
+        )
+    }
+}

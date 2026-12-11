@@ -1,5 +1,6 @@
 package com.jondude1.orbit.data
 
+import com.jondude1.orbit.house.Placed
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -101,6 +102,9 @@ data class Thought(
     val fieldTimes: Map<String, Long> = emptyMap(),
     /** Changed here since the last sync. */
     val dirty: Boolean = false,
+    // ---- The measured model (database version 4) ----
+    /** Objects this idea puts into rooms, at real size. */
+    val placements: List<Placed> = emptyList(),
 ) {
     val title: String
         get() = text.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
@@ -168,6 +172,7 @@ data class Thought(
         put("roomUid", roomUid)
         put("system", system)
         put("author", author)
+        put("placements", JSONArray().apply { placements.forEach { put(it.toJson()) } })
     }
 
     /** The fields that travel between devices: everything in a backup except this device's own id. */
@@ -219,6 +224,7 @@ data class Thought(
                 roomUid = o.optString("roomUid"),
                 system = o.optString("system"),
                 author = o.optString("author"),
+                placements = Placed.listFromJson(o.optJSONArray("placements")),
             )
         }
     }
