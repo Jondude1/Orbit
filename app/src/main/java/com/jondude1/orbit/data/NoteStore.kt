@@ -316,8 +316,8 @@ object NoteStore {
     fun importFrom(o: JSONObject, now: Long = System.currentTimeMillis()): Int {
         val haveTopics = _topics.value.map { it.uid }.toSet()
         val haveNotes = _notes.value.map { it.uid }.toSet()
-        val topics = o.optJSONArray("topics").objects().mapNotNull(Topic::fromJson).filter { it.uid !in haveTopics }
-        val notes = o.optJSONArray("notes").objects().mapNotNull(Note::fromJson)
+        val topics = o.optJSONArray("topics").objects().mapNotNull { Topic.fromJson(it) }.filter { it.uid !in haveTopics }
+        val notes = o.optJSONArray("notes").objects().mapNotNull { Note.fromJson(it) }
             .filter { it.uid !in haveNotes && it.text.isNotBlank() }
         if (topics.isEmpty() && notes.isEmpty()) return 0
         _topics.update { it + topics.map { t -> fresh(t.copy(deletedAt = 0L), now) } }

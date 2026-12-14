@@ -41,7 +41,8 @@ object Orbit {
 
     /** The review slot on the day [days] from now (or the next allowed day after it). */
     fun slotInDays(days: Int, now: Long = System.currentTimeMillis(), s: OrbitSettings = Settings.current): Long {
-        val date = LocalDate.now(zone).plusDays(days.toLong())
+        // Counted from [now], not the clock, so a time given in the past (or in a test) lands where it should.
+        val date = Instant.ofEpochMilli(now).atZone(zone).toLocalDate().plusDays(days.toLong())
         val dayStart = date.atStartOfDay(zone).toInstant().toEpochMilli()
         return slotAtOrAfter(maxOf(dayStart, now), s)
     }
@@ -57,7 +58,7 @@ object Orbit {
 
     /** Returns (surfaceAt, intervalDays) for a "bring it back…" choice. */
     fun at(w: When, now: Long = System.currentTimeMillis(), s: OrbitSettings = Settings.current): Pair<Long, Int> {
-        val today = LocalDate.now(zone)
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val time = LocalTime.of(s.reviewHour, s.reviewMinute)
         fun ms(d: LocalDate, t: LocalTime = time) = d.atTime(t).atZone(zone).toInstant().toEpochMilli()
         return when (w) {
