@@ -65,6 +65,25 @@ abstract class OrbitDao {
     @Upsert
     abstract suspend fun upsertThings(rows: List<ThingEntity>)
 
+    @Query("SELECT * FROM notes")
+    abstract suspend fun notes(): List<NoteEntity>
+
+    @Query("SELECT * FROM topics")
+    abstract suspend fun topics(): List<TopicEntity>
+
+    @Upsert
+    abstract suspend fun upsertNotes(rows: List<NoteEntity>)
+
+    @Upsert
+    abstract suspend fun upsertTopics(rows: List<TopicEntity>)
+
+    /** Notes and topics changed together (a note moved into a new topic) land together. */
+    @Transaction
+    open suspend fun saveNotes(notes: List<NoteEntity>, topics: List<TopicEntity>) {
+        if (topics.isNotEmpty()) upsertTopics(topics)
+        if (notes.isNotEmpty()) upsertNotes(notes)
+    }
+
     @Query("SELECT * FROM tombstones")
     abstract suspend fun tombstones(): List<TombstoneEntity>
 

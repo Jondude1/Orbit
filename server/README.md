@@ -1,6 +1,6 @@
 # Orbit sync service (runs on Nexus)
 
-Orbit keeps a full copy of its ideas, rooms and things on each device. This
+Orbit keeps a full copy of its ideas, notes, rooms and things on each device. This
 service on Nexus holds the master copy so the Pixel 9 Pro XL, the Tab S7+ and
 Jenna's phone see the same house, and it reads Home Assistant for rooms and
 devices. Devices reach it over Tailscale only.
@@ -33,7 +33,8 @@ devices. Devices reach it over Tailscale only.
    `match` takes a Tailscale login (as `tailscale status` shows it) or a
    device name. An owner can see and change everything. A guest sees only
    rooms, things and House, Build, Fix and Gear ideas, can add new ideas, and
-   can fix their own new ideas until the owner picks them up. Anyone not
+   can fix their own new ideas until the owner picks them up. Notes and their
+   topics are the owner's alone. Anyone not
    listed is turned away.
 
 3. Add a systemd unit, `/etc/systemd/system/orbit-sync.service`:

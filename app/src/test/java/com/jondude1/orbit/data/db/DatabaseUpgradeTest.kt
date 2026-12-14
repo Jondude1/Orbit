@@ -159,4 +159,26 @@ class DatabaseUpgradeTest {
             db.close()
         }
     }
+
+    @Test fun releaseFourOpensWithNotesEmptyAndEverythingElseKept() {
+        createVersion(4).apply {
+            insert("thoughts", null, ContentValues().apply {
+                put("id", 9L); put("text", "Zigbee garage opener"); put("kind", "HOUSE"); put("spark", 2)
+                put("status", "ORBITING"); put("next_step", ""); put("notes", ""); put("tags_json", "[]")
+                put("created_at", 1L); put("updated_at", 2L); put("surface_at", 0L); put("interval_days", 1)
+                put("surfaced_count", 0); put("last_surfaced_at", 0L); put("spec", ""); put("repo_url", "")
+                put("size", "SPARK"); put("place", ""); put("uid", "t-9")
+            })
+            close()
+        }
+        val db = Room.databaseBuilder(ApplicationProvider.getApplicationContext(), OrbitDatabase::class.java, name)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            assertEquals("Zigbee garage opener", runBlocking { db.dao().loadAll() }.single().toThought().text)
+            assertTrue(runBlocking { db.dao().notes().isEmpty() && db.dao().topics().isEmpty() })
+        } finally {
+            db.close()
+        }
+    }
 }

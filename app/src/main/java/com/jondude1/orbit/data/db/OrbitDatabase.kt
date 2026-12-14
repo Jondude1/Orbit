@@ -12,8 +12,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         ThoughtEntity::class, PartEntity::class, StepEntity::class, MediaEntity::class, MetaEntity::class,
         RoomEntity::class, ThingEntity::class, TombstoneEntity::class,
+        NoteEntity::class, TopicEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
     autoMigrations = [
         // 1 -> 2: tools, things to print, open questions, AI source, rest note, season,
@@ -25,6 +26,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         // 3 -> 4: room shapes, where things stand, and objects ideas place in rooms.
         // Only adds columns with defaults.
         AutoMigration(from = 3, to = 4),
+        // 4 -> 5: notes and the topics they're filed under. Only adds tables.
+        AutoMigration(from = 4, to = 5),
     ],
 )
 abstract class OrbitDatabase : RoomDatabase() {

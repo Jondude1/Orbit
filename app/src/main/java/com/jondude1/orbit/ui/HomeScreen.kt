@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Casino
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,13 +67,22 @@ fun HomeScreen(
             in 12..16 -> "Afternoon, Jon."
             else -> "Evening, Jon."
         }
-        Column {
-            Text(hello, style = MaterialTheme.typography.headlineMedium)
-            Text(
-                "What's buzzing around up there? · " + LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMM d")),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(hello, style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "What's buzzing around up there? · " + LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, MMM d")),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // On a phone Settings isn't in the bottom bar, so it opens from here.
+            val openSettings = LocalOpenSettings.current
+            if (!wide && openSettings != null) {
+                androidx.compose.material3.IconButton(onClick = openSettings) {
+                    Icon(Icons.Rounded.Settings, contentDescription = "Settings")
+                }
+            }
         }
     }
 

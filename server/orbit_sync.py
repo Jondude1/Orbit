@@ -27,7 +27,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable, Optional
 
-TYPES = ("thought", "room", "thing")
+TYPES = ("thought", "room", "thing", "note", "topic")
 PHYSICAL_KINDS = {"HOUSE", "BUILD", "FIX", "GEAR"}
 MEDIA_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 MAX_MEDIA_BYTES = 40 * 1024 * 1024
@@ -159,9 +159,11 @@ class Store:
 
 
 def guest_can_see(rec: dict) -> bool:
-    """Jenna sees the house side only: rooms, things and House, Build, Fix and Gear ideas."""
+    """Jenna sees the house side only: rooms, things and House, Build, Fix and Gear ideas. Never Jon's notes."""
     if rec["type"] in ("room", "thing"):
         return True
+    if rec["type"] != "thought":
+        return False
     return rec["fields"].get("kind") in PHYSICAL_KINDS
 
 

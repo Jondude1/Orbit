@@ -11,6 +11,31 @@
             android:targetClass="com.jondude1.orbit.ui.QuickCaptureActivity" />
     </shortcut>
     <shortcut
+        android:shortcutId="notes"
+        android:enabled="true"
+        android:icon="@drawable/ic_orbit"
+        android:shortcutShortLabel="@string/shortcut_notes">
+        <intent
+            android:action="com.jondude1.orbit.CAPTURE"
+            android:targetPackage="com.jondude1.orbit"
+            android:targetClass="com.jondude1.orbit.ui.QuickCaptureActivity">
+            <extra android:name="mode" android:value="note" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="voice_notes"
+        android:enabled="true"
+        android:icon="@drawable/ic_orbit"
+        android:shortcutShortLabel="@string/shortcut_voice_notes">
+        <intent
+            android:action="com.jondude1.orbit.CAPTURE"
+            android:targetPackage="com.jondude1.orbit"
+            android:targetClass="com.jondude1.orbit.ui.QuickCaptureActivity">
+            <extra android:name="mode" android:value="note" />
+            <extra android:name="voice" android:value="true" />
+        </intent>
+    </shortcut>
+    <shortcut
         android:shortcutId="voice"
         android:enabled="true"
         android:icon="@drawable/ic_orbit"

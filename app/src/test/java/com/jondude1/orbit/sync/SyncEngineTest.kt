@@ -6,6 +6,7 @@ import com.jondude1.orbit.data.Household
 import com.jondude1.orbit.data.HouseStore
 import com.jondude1.orbit.data.Kind
 import com.jondude1.orbit.data.Media
+import com.jondude1.orbit.data.NoteStore
 import com.jondude1.orbit.data.PhotoStore
 import com.jondude1.orbit.data.Settings
 import com.jondude1.orbit.data.Thought
@@ -42,6 +43,8 @@ private class FakeNexus : SyncLink {
     var seq = 0L
     var you = JSONObject().put("name", "Jon").put("role", "owner")
     var lastSent = JSONArray()
+    /** Types this Nexus doesn't know yet, as one from before notes would. */
+    var refuse = setOf<String>()
 
     /** What another device would do: set some fields of a record at [time]. */
     fun edit(type: String, uid: String, time: Long, fields: JSONObject) {
@@ -61,9 +64,14 @@ private class FakeNexus : SyncLink {
         if (path != "/orbit/sync") return JSONObject().put("rooms", 0).put("things", 0)
         val since = body.optLong("since")
         val accepted = JSONArray()
+        val rejected = JSONArray()
         lastSent = body.getJSONArray("changes")
         for (i in 0 until lastSent.length()) {
             val c = lastSent.getJSONObject(i)
+            if (c.getString("type") in refuse) {
+                rejected.put(JSONObject().put("type", c.getString("type")).put("uid", c.getString("uid")).put("why", "not a record Orbit knows"))
+                continue
+            }
             val fields = c.getJSONObject("fields")
             val times = c.getJSONObject("times")
             val key = "${c.getString("type")}:${c.getString("uid")}"
@@ -86,7 +94,7 @@ private class FakeNexus : SyncLink {
                 .put("times", JSONObject(r.times as Map<*, *>)))
         }
         return JSONObject().put("seq", seq).put("changes", out).put("accepted", accepted)
-            .put("rejected", JSONArray()).put("you", you)
+            .put("rejected", rejected).put("you", you)
     }
 
     override fun hasMedia(name: String): Boolean = name in media
@@ -115,12 +123,15 @@ class SyncEngineTest {
         db = OrbitDatabase.inMemory(ctx)
         ThoughtStore.initWith(db.dao(), tmp.newFolder("files"))
         HouseStore.initWith(db.dao())
+        NoteStore.initWith(db.dao())
+        NoteStore.ideas = { emptyList() }
     }
 
     @After fun close() {
         runBlocking {
             ThoughtStore.flush()
             HouseStore.flush()
+            NoteStore.flush()
         }
         Household.set("", "", save = false)
         db.close()
@@ -238,5 +249,42 @@ class SyncEngineTest {
         sync()
         assertFalse(ThoughtStore.get(t.id)!!.dirty)
         assertNull(SyncEngine.status.value.error)
+    }
+
+    @Test fun notesAndTheirTopicsSync() {
+        val made = NoteStore.capture("Garage shelf metal brackets\nGarage shelf wood", perLine = true)
+        assertEquals(2, made.size)
+        val topic = made.first().topicUid
+        assertTrue(topic.isNotBlank())
+        sync()
+        assertEquals("Garage shelf metal brackets", nexus.records["note:${made[0].uid}"]!!.fields.getString("text"))
+        assertTrue(nexus.records.containsKey("topic:$topic"))
+        assertTrue(NoteStore.pendingNotes().isEmpty() && NoteStore.pendingTopics().isEmpty())
+
+        // A note filed on the tablet into a topic made there arrives with its topic.
+        val later = System.currentTimeMillis() + 60_000
+        nexus.edit("topic", "auto-tab", later, JSONObject().put("name", "Solar").put("nameFrom", "YOU").put("deleted", 0))
+        nexus.edit("note", "tab-1", later, JSONObject().put("text", "Solar panel quotes").put("createdAt", later)
+            .put("topicUid", "auto-tab").put("topicPinned", true).put("deleted", 0))
+        sync()
+        val n = NoteStore.note("tab-1")!!
+        assertEquals("auto-tab", n.topicUid)
+        assertEquals("Solar", NoteStore.topic("auto-tab")!!.name)
+        assertFalse(n.dirty)
+    }
+
+    @Test fun notesWaitWhenNexusDoesntKnowThemYet() {
+        nexus.refuse = setOf("note", "topic")
+        val made = NoteStore.capture("Call the roofer about the leak", perLine = true).single()
+        val t = ThoughtStore.capture("Roof sensor", Kind.HOUSE)
+        sync()
+        // The idea went across; the note keeps waiting instead of being dropped.
+        assertFalse(ThoughtStore.get(t.id)!!.dirty)
+        assertTrue(NoteStore.note(made.uid)!!.dirty)
+        // Once Nexus is updated, it goes.
+        nexus.refuse = emptySet()
+        sync()
+        assertFalse(NoteStore.note(made.uid)!!.dirty)
+        assertTrue(nexus.records.containsKey("note:${made.uid}"))
     }
 }
