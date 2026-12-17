@@ -76,8 +76,19 @@ android {
     }
 }
 
+// Robolectric's Android jar comes through Gradle (cached, with retries) instead of its own
+// download from Maven Central, which rate-limits busy build machines.
+val robolectricRuntime: Configuration by configurations.creating
+val robolectricJars = tasks.register<Copy>("robolectricJars") {
+    from(robolectricRuntime)
+    into(layout.buildDirectory.dir("robolectric-jars"))
+}
+
 // Screenshots for reviews are drawn only when asked: -Porbit.screenshots=true
 tasks.withType<Test>().configureEach {
+    dependsOn(robolectricJars)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-jars").get().asFile.absolutePath)
     systemProperty("orbit.screenshots", providers.gradleProperty("orbit.screenshots").getOrElse("false"))
     systemProperty("orbit.screenshots.dir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
 }
@@ -105,6 +116,8 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
+    // The Android 14 jar Robolectric 4.14.1 runs tests on (tests pin sdk 34).
+    robolectricRuntime("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
     testImplementation("androidx.test:core-ktx:1.6.1")
     testImplementation("androidx.test.ext:junit-ktx:1.2.1")
     testImplementation("androidx.room:room-testing:$room")

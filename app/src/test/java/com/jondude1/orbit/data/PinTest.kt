@@ -6,7 +6,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = android.app.Application::class)
 class PinTest {
     private fun t(id: Long, tags: List<String> = emptyList(), kind: Kind = Kind.THOUGHT, status: Status = Status.ORBITING, updated: Long = id) =
         Thought(id = id, text = "Idea $id", kind = kind, status = status, tags = tags, createdAt = id, updatedAt = updated, surfaceAt = 0L)
