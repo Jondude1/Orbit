@@ -1,9 +1,11 @@
 package com.jondude1.orbit.ui
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -110,5 +112,8 @@ private val type = base.copy(
 
 @Composable
 fun OrbitTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = scheme, typography = type, content = content)
+    MaterialTheme(colorScheme = scheme, typography = type) {
+        // Glass panels have no Surface under them, so light text is the default everywhere.
+        CompositionLocalProvider(LocalContentColor provides OrbitColors.text, content = content)
+    }
 }
