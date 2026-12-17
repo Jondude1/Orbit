@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.jondude1.orbit.builder.BuildConfigState
 import com.jondude1.orbit.builder.BuildSetup
 import com.jondude1.orbit.BuildConfig
+import com.jondude1.orbit.data.NoteStore
 import com.jondude1.orbit.data.Orbit
 import com.jondude1.orbit.data.Household
 import com.jondude1.orbit.data.Settings
@@ -51,6 +52,7 @@ import com.jondude1.orbit.update.UpdateState
 import com.jondude1.orbit.update.Updater
 import java.time.LocalDate
 import kotlin.math.roundToInt
+import org.json.JSONObject
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -66,7 +68,8 @@ fun SettingsScreen() {
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
             runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(ThoughtStore.exportJson().toByteArray()) }
+                val backup = NoteStore.exportTo(JSONObject(ThoughtStore.exportJson())).toString(2)
+                context.contentResolver.openOutputStream(uri)?.use { it.write(backup.toByteArray()) }
             }.onSuccess { Toast.makeText(context, "Backup saved", Toast.LENGTH_SHORT).show() }
                 .onFailure { Toast.makeText(context, "Couldn't save: ${it.message}", Toast.LENGTH_LONG).show() }
         }
@@ -75,8 +78,13 @@ fun SettingsScreen() {
         if (uri != null) {
             runCatching {
                 val json = context.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } ?: ""
-                ThoughtStore.importJson(json)
-            }.onSuccess { n -> Toast.makeText(context, "Brought in $n thoughts", Toast.LENGTH_SHORT).show() }
+                val thoughts = ThoughtStore.importJson(json)
+                val notes = if (json.trim().startsWith("{")) NoteStore.importFrom(JSONObject(json)) else 0
+                thoughts to notes
+            }.onSuccess { (thoughts, notes) ->
+                val words = if (notes > 0) "Brought in $thoughts thoughts and $notes notes" else "Brought in $thoughts thoughts"
+                Toast.makeText(context, words, Toast.LENGTH_SHORT).show()
+            }
                 .onFailure { Toast.makeText(context, "That file didn't look like an Orbit backup", Toast.LENGTH_LONG).show() }
         }
     }

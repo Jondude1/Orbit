@@ -4,4 +4,7 @@
     <string name="shortcut_capture">New thought</string>
     <string name="shortcut_voice">Voice thought</string>
     <string name="shortcut_review">Review orbit</string>
+    <string name="shortcut_notes">Jot notes</string>
+    <string name="shortcut_voice_notes">Voice notes</string>
+    <string name="notes_tile_label">Jot notes</string>
 </resources>

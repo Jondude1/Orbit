@@ -3,6 +3,7 @@ package com.jondude1.orbit.sync
 import com.jondude1.orbit.builder.HttpError
 import com.jondude1.orbit.data.Household
 import com.jondude1.orbit.data.HouseStore
+import com.jondude1.orbit.data.NoteStore
 import com.jondude1.orbit.data.PhotoStore
 import com.jondude1.orbit.data.SyncFields
 import com.jondude1.orbit.data.ThoughtStore
@@ -66,12 +67,15 @@ object SyncEngine {
         val dao = ThoughtStore.database ?: throw IllegalStateException("Orbit's database isn't open yet")
         ThoughtStore.flush()
         HouseStore.flush()
+        NoteStore.flush()
 
         // What to send, with the field times as they stand now.
         val thoughts = ThoughtStore.pending()
         val tombstones = dao.tombstones()
         val rooms = HouseStore.pendingRooms()
         val things = HouseStore.pendingThings()
+        val topics = NoteStore.pendingTopics()
+        val notes = NoteStore.pendingNotes()
         val changes = JSONArray()
         fun add(type: String, uid: String, fields: JSONObject, times: Map<String, Long>) {
             changes.put(JSONObject().put("type", type).put("uid", uid).put("fields", fields)
@@ -81,6 +85,8 @@ object SyncEngine {
         tombstones.forEach { add("thought", it.uid, JSONObject().put("deleted", it.deletedAt), mapOf("deleted" to it.deletedAt)) }
         rooms.forEach { add("room", it.uid, it.syncFields(), it.fieldTimes) }
         things.forEach { add("thing", it.uid, it.syncFields(), it.fieldTimes) }
+        topics.forEach { add("topic", it.uid, it.syncFields(), it.fieldTimes) }
+        notes.forEach { add("note", it.uid, it.syncFields(), it.fieldTimes) }
 
         // Photos go up before the ideas that show them.
         val uploaded = (dao.meta(UPLOADED_KEY) ?: "").split('\n').filter { it.isNotBlank() }.toMutableSet()
@@ -115,6 +121,16 @@ object SyncEngine {
             rooms.filter { "room:${it.uid}" in answered }.associate { it.uid to it.fieldTimes },
             things.filter { "thing:${it.uid}" in answered }.associate { it.uid to it.fieldTimes },
         )
+        // Notes and topics stop waiting only once Nexus has taken them. A Nexus that
+        // predates notes turns them down, and they go across once it's updated.
+        val taken = buildSet {
+            val a = reply.optJSONArray("accepted") ?: JSONArray()
+            for (i in 0 until a.length()) a.optJSONObject(i)?.let { add(it.optString("type") + ":" + it.optString("uid")) }
+        }
+        NoteStore.markSent(
+            notes.filter { "note:${it.uid}" in taken }.associate { it.uid to it.fieldTimes },
+            topics.filter { "topic:${it.uid}" in taken }.associate { it.uid to it.fieldTimes },
+        )
         // Take in what changed elsewhere (this includes our own changes coming back, which merge to nothing).
         val incoming = reply.optJSONArray("changes") ?: JSONArray()
         val byType = (0 until incoming.length()).map { incoming.getJSONObject(it) }.groupBy { it.optString("type") }
@@ -128,6 +144,9 @@ object SyncEngine {
         received += HouseStore.applyRemoteRooms(list("room"))
         received += HouseStore.applyRemoteThings(list("thing"))
         received += ThoughtStore.applyRemote(list("thought"))
+        // Topics before notes, so a note arriving in a new topic finds it.
+        received += NoteStore.applyRemoteTopics(list("topic"))
+        received += NoteStore.applyRemoteNotes(list("note"))
 
         tombstones.map { it.uid }.filter { "thought:$it" in answered }.chunked(500).forEach { dao.clearTombstones(it) }
         if (reply.has("seq")) dao.putMeta(MetaEntity(SEQ_KEY, reply.optLong("seq").toString()))
@@ -149,6 +168,7 @@ object SyncEngine {
         if (photosReceived > 0) dao.putMeta(MetaEntity(UPLOADED_KEY, uploaded.joinToString("\n")))
         ThoughtStore.flush()
         HouseStore.flush()
+        NoteStore.flush()
         return Result(changes.length(), received, photosSent, photosReceived, waiting)
     }
 

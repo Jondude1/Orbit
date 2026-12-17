@@ -14,6 +14,10 @@ import com.jondude1.orbit.data.Thought
 import com.jondude1.orbit.house.Placed
 import com.jondude1.orbit.house.RoomShape
 import com.jondude1.orbit.house.Spot
+import com.jondude1.orbit.notes.NameFrom
+import com.jondude1.orbit.notes.Note
+import com.jondude1.orbit.notes.NoteTodo
+import com.jondude1.orbit.notes.Topic
 import org.json.JSONArray
 
 fun Thought.toStored(): StoredThought = StoredThought(
@@ -122,3 +126,60 @@ fun Thing.toEntity() =
 
 fun ThingEntity.toThing() =
     Thing(uid, name, roomUid, system, model, maker, notes, haDeviceId, createdAt, updatedAt, deletedAt, SyncFields.timesFromJson(fieldTimes), dirty, Spot.fromText(spot))
+
+private fun uidList(json: String): List<String> {
+    val arr = runCatching { JSONArray(json) }.getOrDefault(JSONArray())
+    return (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+}
+
+fun Note.toEntity() = NoteEntity(
+    uid = uid,
+    text = text,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    deletedAt = deletedAt,
+    topicUid = topicUid,
+    topicPinned = topicPinned,
+    ideaUids = JSONArray(ideaUids).toString(),
+    unlinkedUids = JSONArray(unlinkedUids).toString(),
+    todos = NoteTodo.listToText(todos),
+    source = source,
+    fieldTimes = SyncFields.timesToJson(fieldTimes),
+    dirty = dirty,
+)
+
+fun NoteEntity.toNote() = Note(
+    uid = uid,
+    text = text,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    deletedAt = deletedAt,
+    topicUid = topicUid,
+    topicPinned = topicPinned,
+    ideaUids = uidList(ideaUids),
+    unlinkedUids = uidList(unlinkedUids),
+    todos = NoteTodo.listFromText(todos),
+    source = source,
+    fieldTimes = SyncFields.timesFromJson(fieldTimes),
+    dirty = dirty,
+)
+
+fun Topic.toEntity() = TopicEntity(
+    uid, name, nameFrom.name, summary, summaryFrom, summaryAt, ideaUid, createdAt, updatedAt, deletedAt,
+    SyncFields.timesToJson(fieldTimes), dirty,
+)
+
+fun TopicEntity.toTopic() = Topic(
+    uid = uid,
+    name = name,
+    nameFrom = NameFrom.from(nameFrom),
+    summary = summary,
+    summaryFrom = summaryFrom,
+    summaryAt = summaryAt,
+    ideaUid = ideaUid,
+    createdAt = createdAt,
+    updatedAt = updatedAt,
+    deletedAt = deletedAt,
+    fieldTimes = SyncFields.timesFromJson(fieldTimes),
+    dirty = dirty,
+)

@@ -22,13 +22,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.jondude1.orbit.data.Household
+import com.jondude1.orbit.data.NoteStore
 import com.jondude1.orbit.data.Orbit
+import com.jondude1.orbit.data.ThoughtStore
 
 /** Small pop-up for catching a thought from the share sheet, QS tile or a launcher shortcut. */
 class QuickCaptureActivity : ComponentActivity() {
 
     companion object {
         const val ACTION_CAPTURE = "com.jondude1.orbit.CAPTURE"
+        const val EXTRA_MODE = "mode"
+        const val MODE_NOTE = "note"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,6 +42,9 @@ class QuickCaptureActivity : ComponentActivity() {
         val images = sharedImages(intent)
         val voice = intent?.getBooleanExtra("voice", false) == true ||
             intent?.getStringExtra("voice") == "true"
+        // Notes are the owner's alone, so a guest's device always catches an idea.
+        val noteMode = intent?.getStringExtra(EXTRA_MODE) == MODE_NOTE && shared.isEmpty() && images.isEmpty() &&
+            !Household.isGuest
 
         setContent {
             OrbitTheme {
@@ -47,11 +55,30 @@ class QuickCaptureActivity : ComponentActivity() {
                 ) {
                     Column(Modifier.padding(24.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Catch a thought", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                            Text(
+                                if (noteMode) "Jot notes" else "Catch a thought",
+                                style = MaterialTheme.typography.titleLarge,
+                                modifier = Modifier.weight(1f),
+                            )
                             TextButton(onClick = { finish() }) { Text("Close") }
                         }
                         Spacer(Modifier.height(12.dp))
-                        CaptureBox(
+                        if (noteMode) {
+                            NoteCaptureBox(
+                                autoFocus = !voice,
+                                startWithVoice = voice,
+                                saveVoiceAtOnce = voice,
+                                minLines = 4,
+                                onSaved = { made ->
+                                    Toast.makeText(
+                                        this@QuickCaptureActivity,
+                                        NoteWords.saved(made, NoteStore.topics.value),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                    finish()
+                                },
+                            )
+                        } else CaptureBox(
                             initialText = shared,
                             autoFocus = !voice,
                             startWithVoice = voice,
@@ -70,6 +97,13 @@ class QuickCaptureActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // The pop-up closes right after saving, so write to disk now rather than after the usual pause.
+        ThoughtStore.flushAsync()
+        NoteStore.flushAsync()
     }
 
     /** Pictures shared from the gallery, camera or a browser. */

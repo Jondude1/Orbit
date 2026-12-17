@@ -162,3 +162,41 @@ data class TombstoneEntity(
     @PrimaryKey val uid: String,
     @ColumnInfo(name = "deleted_at") val deletedAt: Long,
 )
+
+/** A quick note (database version 5). Removed notes keep their row with [deletedAt] so the removal syncs. */
+@Entity(tableName = "notes", indices = [Index("topic_uid")])
+data class NoteEntity(
+    @PrimaryKey val uid: String,
+    val text: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "deleted_at") val deletedAt: Long,
+    @ColumnInfo(name = "topic_uid") val topicUid: String,
+    @ColumnInfo(name = "topic_pinned") val topicPinned: Boolean,
+    /** JSON array of idea sync ids. */
+    @ColumnInfo(name = "idea_uids") val ideaUids: String,
+    /** JSON array of idea sync ids the person unlinked. */
+    @ColumnInfo(name = "unlinked_uids") val unlinkedUids: String,
+    /** JSON array of {text, done}. */
+    val todos: String,
+    val source: String,
+    @ColumnInfo(name = "field_times") val fieldTimes: String,
+    val dirty: Boolean,
+)
+
+/** A group of notes (database version 5). */
+@Entity(tableName = "topics")
+data class TopicEntity(
+    @PrimaryKey val uid: String,
+    val name: String,
+    @ColumnInfo(name = "name_from") val nameFrom: String,
+    val summary: String,
+    @ColumnInfo(name = "summary_from") val summaryFrom: String,
+    @ColumnInfo(name = "summary_at") val summaryAt: Long,
+    @ColumnInfo(name = "idea_uid") val ideaUid: String,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "deleted_at") val deletedAt: Long,
+    @ColumnInfo(name = "field_times") val fieldTimes: String,
+    val dirty: Boolean,
+)

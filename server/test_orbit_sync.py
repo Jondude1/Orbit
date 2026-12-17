@@ -69,6 +69,20 @@ class StoreTest(unittest.TestCase):
         self.assertEqual({"fix", "r1", "t1"}, {c["uid"] for c in out["changes"]})
         self.assertEqual("guest", out["you"]["role"])
 
+    def test_notes_and_topics_sync_for_the_owner_only(self):
+        out = o.sync(self.store, OWNER, {"changes": [
+            change("topic", "auto-n1", 1, name="Garage & shelf", nameFrom="AUTO", deleted=0),
+            change("note", "n1", 1, text="Garage shelf needs brackets", topicUid="auto-n1", deleted=0),
+        ]})
+        self.assertEqual(2, len(out["accepted"]))
+        self.assertEqual([], out["rejected"])
+        self.assertEqual("Garage shelf needs brackets", self.store.get("note", "n1")["fields"]["text"])
+        # Jenna's devices never see Jon's notes or topics, and can't write them.
+        seen = o.sync(self.store, GUEST, {"since": 0, "changes": [change("note", "n2", 5, text="Hers")]})
+        self.assertEqual([], [c for c in seen["changes"] if c["type"] in ("note", "topic")])
+        self.assertEqual(["n2"], [r["uid"] for r in seen["rejected"]])
+        self.assertIsNone(self.store.get("note", "n2"))
+
     def test_guest_can_add_ideas_but_not_change_others(self):
         o.sync(self.store, OWNER, {"changes": [change("thought", "jons", 1, text="Mine", kind="HOUSE", status="INBOX")]})
         out = o.sync(self.store, GUEST, {"changes": [

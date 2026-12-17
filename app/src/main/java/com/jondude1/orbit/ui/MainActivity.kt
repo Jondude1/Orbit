@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cottage
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Settings
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import com.jondude1.orbit.data.Household
+import com.jondude1.orbit.data.NoteStore
 import com.jondude1.orbit.data.Settings
 import com.jondude1.orbit.data.ThoughtStore
 import com.jondude1.orbit.notify.ReviewScheduler
@@ -58,6 +60,7 @@ import com.jondude1.orbit.update.Updater
 
 enum class Dest(val label: String, val icon: ImageVector) {
     HOME("Home", Icons.Rounded.Home),
+    NOTES("Notes", Icons.Rounded.EditNote),
     REVIEW("Review", Icons.Rounded.AutoAwesome),
     LIBRARY("All thoughts", Icons.Rounded.Inventory2),
     HOUSE("House", Icons.Rounded.Cottage),
@@ -97,6 +100,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         ThoughtStore.flushAsync()
+        NoteStore.flushAsync()
         SyncScheduler.soon(this)
     }
 
@@ -121,6 +125,8 @@ fun OrbitShell(requestedDest: String?, consumeDest: () -> Unit) {
     val dueCount = remember(all) { ThoughtStore.due(list = all).size }
     // A guest's device (Jenna's) shows the house side and Settings only.
     val dests = if (me.guest) listOf(Dest.HOUSE, Dest.SETTINGS) else Dest.entries
+    // Six tabs don't fit a phone's bar, so there Settings opens from the gear on Home.
+    val barDests = if (wide || me.guest) dests else dests - Dest.SETTINGS
     LaunchedEffect(me.guest) { if (me.guest && dest !in dests) dest = Dest.HOUSE }
 
     fun go(d: Dest) {
@@ -134,6 +140,7 @@ fun OrbitShell(requestedDest: String?, consumeDest: () -> Unit) {
             "library" -> go(Dest.LIBRARY)
             "house" -> go(Dest.HOUSE)
             "home" -> go(Dest.HOME)
+            "notes" -> go(Dest.NOTES)
         }
         if (requestedDest != null) consumeDest()
     }
@@ -164,6 +171,7 @@ fun OrbitShell(requestedDest: String?, consumeDest: () -> Unit) {
                     onOpen = { id -> openId = id },
                     onLibrary = { go(Dest.LIBRARY) },
                 )
+                Dest.NOTES -> NotesScreen(wide = wide, snackbar = snackbar, onOpenIdea = { id -> openId = id })
                 Dest.REVIEW -> androidx.compose.runtime.key(reviewSession) {
                     ReviewScreen(onOpen = { id -> openId = id }, onDone = { go(Dest.HOME) })
                 }
@@ -181,7 +189,7 @@ fun OrbitShell(requestedDest: String?, consumeDest: () -> Unit) {
         bottomBar = {
             if (!wide) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    dests.forEach { d ->
+                    barDests.forEach { d ->
                         NavigationBarItem(
                             selected = dest == d,
                             onClick = { go(d) },
