@@ -514,6 +514,8 @@ private fun InTheModel(t: Thought) {
     val thoughts by ThoughtStore.thoughts.collectAsState()
     val me by Household.me.collectAsState()
     var open by remember { mutableStateOf<Pair<String, Pick?>?>(null) }
+    var fullSize by remember { mutableStateOf<Pair<String, Pick.Idea>?>(null) }
+    val arOk = com.jondude1.orbit.ar.rememberArSupported()
     val room = allRooms.firstOrNull { it.uid == t.roomUid && it.deletedAt == 0L }
     val placements = t.placements.mapNotNull { p ->
         val r = allRooms.firstOrNull { it.uid == p.roomUid && it.deletedAt == 0L && it.measured } ?: return@mapNotNull null
@@ -531,7 +533,10 @@ private fun InTheModel(t: Thought) {
                 Text(v.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        TextButton(onClick = { open = r.uid to Pick.Idea(t.id, p.id) }) { Text("See it in the model") }
+        Row {
+            TextButton(onClick = { open = r.uid to Pick.Idea(t.id, p.id) }) { Text("See it in the model") }
+            if (arOk) TextButton(onClick = { fullSize = r.uid to Pick.Idea(t.id, p.id) }) { Text("At full size") }
+        }
     }
     if (placements.isEmpty() && room != null && !me.guest) {
         Text(
@@ -545,6 +550,7 @@ private fun InTheModel(t: Thought) {
             open = room.uid to Pick.Idea(t.id, placed.id)
         }) { Text("Place it in ${room.name}") }
     }
+    fullSize?.let { (uid, pick) -> ArPreviewDialog(uid, pick, onDismiss = { fullSize = null }) }
     open?.let { (uid, pick) ->
         RoomModelDialog(uid, focus = pick, onOpenIdea = { open = null }, onDismiss = { open = null })
     }
