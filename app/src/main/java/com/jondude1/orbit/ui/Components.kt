@@ -14,20 +14,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -56,6 +57,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -184,38 +186,52 @@ fun metaText(t: Thought): String = when (t.status) {
 @Composable
 fun ThoughtRow(t: Thought, selected: Boolean = false, onClick: () -> Unit) {
     val kc = OrbitColors.kind(t.kind)
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier
             .fillMaxWidth()
-            .then(if (selected) Modifier.border(1.dp, kc.copy(alpha = 0.6f), RoundedCornerShape(14.dp)) else Modifier),
+            .glass(shape, selected = selected)
+            .then(if (selected) Modifier.border(1.dp, kc.copy(alpha = 0.6f), shape) else Modifier)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.height(IntrinsicSize.Min)) {
-            Box(Modifier.width(4.dp).fillMaxHeight().background(kc))
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp).weight(1f)) {
+        // A small dot in the idea's color, with a soft halo like the glows behind the glass.
+        Box(
+            Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(Brush.radialGradient(listOf(kc.copy(alpha = 0.45f), kc.copy(alpha = 0f)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(kc))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                t.title.ifBlank { "(empty)" },
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = if (t.isOpen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    t.title.ifBlank { "(empty)" },
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
+                    "${t.kind.label} · ${metaText(t)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = if (t.isOpen) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-                Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${t.kind.label} · ${metaText(t)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    SparkDots(t.spark)
-                }
+                Spacer(Modifier.width(8.dp))
+                SparkDots(t.spark)
             }
+        }
+        if (t.pinned) {
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.Rounded.PushPin, "Pinned", tint = OrbitColors.amber, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -285,9 +301,9 @@ fun CaptureBox(
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                unfocusedBorderColor = Color.Transparent,
+                unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
+                focusedContainerColor = Color.White.copy(alpha = 0.07f),
+                unfocusedBorderColor = OrbitColors.glassEdgeFaint,
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -362,13 +378,12 @@ fun EmptyNote(title: String, body: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** A tappable card container used on the home dashboard. */
+/** A frosted glass card, tappable when [onClick] is given. */
 @Composable
 fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val m = modifier
         .fillMaxWidth()
-        .clip(RoundedCornerShape(20.dp))
-        .background(MaterialTheme.colorScheme.surfaceContainer)
+        .glass(RoundedCornerShape(22.dp))
         .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         .padding(20.dp)
     Box(m) { content() }
@@ -388,6 +403,34 @@ fun SaveErrorBanner() {
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = { ThoughtStore.flushAsync() }) { Text("Try now") }
+        }
+    }
+}
+
+/** "New thought" from anywhere: the capture box in a pop-up. */
+@Composable
+fun CaptureDialog(onDismiss: () -> Unit, onSaved: (Thought) -> Unit) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Column(
+            Modifier
+                .widthIn(max = 640.dp)
+                .fillMaxWidth(0.94f)
+                .solidGlass(RoundedCornerShape(26.dp))
+                .padding(20.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (Household.isGuest) "New idea" else "New thought",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Close") }
+            }
+            Spacer(Modifier.height(8.dp))
+            CaptureBox(autoFocus = true, minLines = 3, onSaved = onSaved)
         }
     }
 }

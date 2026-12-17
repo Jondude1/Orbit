@@ -76,6 +76,12 @@ android {
     }
 }
 
+// Screenshots for reviews are drawn only when asked: -Porbit.screenshots=true
+tasks.withType<Test>().configureEach {
+    systemProperty("orbit.screenshots", providers.gradleProperty("orbit.screenshots").getOrElse("false"))
+    systemProperty("orbit.screenshots.dir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)

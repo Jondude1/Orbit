@@ -42,7 +42,7 @@ object SpecWriter {
         if (t.body.isNotBlank()) appendLine("More from the idea:\n${t.body}")
         if (t.notes.isNotBlank()) appendLine("Notes:\n${t.notes}")
         if (t.nextStep.isNotBlank()) appendLine("Their next step: ${t.nextStep}")
-        if (t.tags.isNotEmpty()) appendLine("Tags: ${t.tags.joinToString(", ")}")
+        if (t.visibleTags.isNotEmpty()) appendLine("Tags: ${t.visibleTags.joinToString(", ")}")
         if (t.kind == Kind.APP) appendLine("Target: Android phone and Samsung Galaxy Tab (large screen) friendly.")
     }
 

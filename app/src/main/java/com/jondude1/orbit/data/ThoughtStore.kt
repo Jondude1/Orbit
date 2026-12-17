@@ -271,6 +271,8 @@ object ThoughtStore {
         scheduleSave()
     }
 
+    fun setPinned(id: Long, on: Boolean) = update(id) { it.withPinned(on) }
+
     fun delete(id: Long) {
         _thoughts.update { list -> list.filterNot { it.id == id } }
         scheduleSave()

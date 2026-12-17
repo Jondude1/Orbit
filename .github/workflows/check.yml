@@ -29,7 +29,18 @@ jobs:
       - name: Test, lint and build
         run: |
           chmod +x gradlew
-          ./gradlew testReleaseUnitTest lintRelease assembleRelease --stacktrace
+          set -o pipefail
+          ./gradlew testReleaseUnitTest lintRelease assembleRelease --stacktrace 2>&1 | tee gradle.log
+
+      - name: Point at what broke
+        if: failure()
+        run: |
+          # Compiler errors, failed tests and lint errors show up as notes on the run.
+          grep -E "^e: |FAILED|Lint found|Error: |AssertionError|Exception:" gradle.log | head -40 | sed 's/^/::error::/' || true
+          find app/build/test-results -name '*.xml' -exec grep -l "<failure" {} \; 2>/dev/null | while read f; do
+            grep -A3 "<failure" "$f" | head -8 | tr '\n' ' ' | sed 's/^/::error::/'; echo
+          done || true
+          find app/build -name 'lint-results-*.txt' -exec grep -E "Error|error:" {} \; 2>/dev/null | head -20 | sed 's/^/::error::/' || true
 
       - name: Show database schemas
         if: always()

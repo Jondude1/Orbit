@@ -79,7 +79,6 @@ fun ReviewScreen(onOpen: (Long) -> Unit, onDone: () -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(24.dp),
         ) {
-            Text("Orbit review", style = MaterialTheme.typography.headlineMedium)
             Text(
                 "One at a time. Gut feeling is fine — nothing here is permanent.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

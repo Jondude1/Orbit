@@ -88,8 +88,6 @@ fun SettingsScreen() {
             Modifier.widthIn(max = 760.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Text("Settings", style = MaterialTheme.typography.headlineMedium)
-
             SyncSettingsPanel()
 
             // A guest's device shows the house side only: no review, nudges, AI or backups.

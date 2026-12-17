@@ -1,6 +1,7 @@
 package com.jondude1.orbit.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,7 +18,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -25,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,7 +61,7 @@ fun ThoughtEditor(id: Long, modifier: Modifier = Modifier, onClose: (() -> Unit)
     var text by remember(id) { mutableStateOf(t.text) }
     var nextStep by remember(id) { mutableStateOf(t.nextStep) }
     var notes by remember(id) { mutableStateOf(t.notes) }
-    var tags by remember(id) { mutableStateOf(t.tags.joinToString(", ")) }
+    var tags by remember(id) { mutableStateOf(t.visibleTags.joinToString(", ")) }
     var confirmDelete by remember(id) { mutableStateOf(false) }
     var resting by remember(id) { mutableStateOf<Status?>(null) }
 
@@ -72,6 +74,13 @@ fun ThoughtEditor(id: Long, modifier: Modifier = Modifier, onClose: (() -> Unit)
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
+            IconButton(onClick = { ThoughtStore.setPinned(id, !t.pinned) }) {
+                Icon(
+                    if (t.pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
+                    if (t.pinned) "Unpin from Home" else "Pin to Home",
+                    tint = if (t.pinned) OrbitColors.amber else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             IconButton(onClick = { confirmDelete = true }) {
                 Icon(Icons.Rounded.DeleteOutline, "Delete", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -154,7 +163,7 @@ fun ThoughtEditor(id: Long, modifier: Modifier = Modifier, onClose: (() -> Unit)
             value = tags,
             onValueChange = { v ->
                 tags = v
-                ThoughtStore.update(id) { it.copy(tags = v.split(',').map(String::trim).filter(String::isNotEmpty)) }
+                ThoughtStore.update(id) { it.withVisibleTags(v.split(',')) }
             },
             label = { Text("Tags (comma separated)") },
             singleLine = true,
@@ -198,11 +207,7 @@ fun ThoughtEditor(id: Long, modifier: Modifier = Modifier, onClose: (() -> Unit)
 @Composable
 fun ThoughtEditorDialog(id: Long, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth(0.94f).fillMaxHeight(0.9f),
-        ) {
+        Box(Modifier.widthIn(max = 760.dp).fillMaxWidth(0.94f).fillMaxHeight(0.9f).solidGlass(RoundedCornerShape(26.dp))) {
             ThoughtEditor(id, Modifier.fillMaxSize(), onClose = onDismiss)
         }
     }
