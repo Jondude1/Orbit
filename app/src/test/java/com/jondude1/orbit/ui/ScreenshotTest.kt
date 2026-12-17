@@ -135,10 +135,15 @@ class ScreenshotTest {
     fun phoneHome() = shoot("phone-home") { OrbitShell(null) {} }
 
     @Test @Config(qualifiers = "w448dp-h997dp-port-xxhdpi")
-    fun phoneMenu() = shoot("phone-menu") {
+    fun phoneMenu() {
+        val all = ThoughtStore.thoughts.value
+        shoot("phone-menu") { PhoneMenu(all) }
+    }
+
+    @Composable
+    private fun PhoneMenu(all: List<Thought>) {
         OrbitBackdrop {
             Box(Modifier.fillMaxSize()) {
-                val all = ThoughtStore.thoughts.value
                 SideMenu(
                     dests = Dest.entries,
                     current = Dest.HOME,
