@@ -35,12 +35,12 @@ jobs:
       - name: Point at what broke
         if: failure()
         run: |
-          # Compiler errors, failed tests and lint errors show up as notes on the run.
-          grep -E "^e: |FAILED|Lint found|Error: |AssertionError|Exception:" gradle.log | head -40 | sed 's/^/::error::/' || true
-          find app/build/test-results -name '*.xml' -exec grep -l "<failure" {} \; 2>/dev/null | while read f; do
-            grep -A3 "<failure" "$f" | head -8 | tr '\n' ' ' | sed 's/^/::error::/'; echo
+          # The first failure messages, then compiler and lint errors, as notes on the run.
+          find app/build/test-results -name '*.xml' -exec grep -l "<failure" {} \; 2>/dev/null | head -4 | while read f; do
+            grep -A4 "<failure" "$f" | head -10 | tr '\n' ' ' | cut -c1-900 | sed 's/^/::error::/'; echo
           done || true
-          find app/build -name 'lint-results-*.txt' -exec grep -E "Error|error:" {} \; 2>/dev/null | head -20 | sed 's/^/::error::/' || true
+          grep -E "^e: |Lint found|Error: " gradle.log | head -4 | sed 's/^/::error::/' || true
+          find app/build -name 'lint-results-*.txt' -exec grep -E "Error|error:" {} \; 2>/dev/null | head -2 | sed 's/^/::error::/' || true
 
       - name: Show database schemas
         if: always()
