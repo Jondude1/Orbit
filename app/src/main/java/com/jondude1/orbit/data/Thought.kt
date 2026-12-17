@@ -137,6 +137,21 @@ data class Thought(
     val isOpen: Boolean
         get() = status == Status.INBOX || status == Status.ORBITING || status == Status.ACTIVE
 
+    /** Pinned ideas stay at the top of Home. Kept as a reserved tag so it syncs with no database change. */
+    val pinned: Boolean get() = tags.any { it.equals(PIN_TAG, ignoreCase = true) }
+
+    /** The tags a person typed, without the reserved pin tag. */
+    val visibleTags: List<String> get() = tags.filterNot { it.equals(PIN_TAG, ignoreCase = true) }
+
+    /** The same idea pinned or not, keeping every other tag as it was. */
+    fun withPinned(on: Boolean): Thought = copy(tags = if (on) visibleTags + PIN_TAG else visibleTags)
+
+    /** New typed tags, keeping the pin as it was. */
+    fun withVisibleTags(typed: List<String>): Thought {
+        val clean = typed.map(String::trim).filter { it.isNotEmpty() && !it.equals(PIN_TAG, ignoreCase = true) }
+        return copy(tags = if (pinned) clean + PIN_TAG else clean)
+    }
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("text", text)
@@ -183,6 +198,9 @@ data class Thought(
     }
 
     companion object {
+        /** The reserved tag behind [pinned]. */
+        const val PIN_TAG = "pinned"
+
         fun fromJson(o: JSONObject): Thought {
             val tagsArr = o.optJSONArray("tags")
             val tags = buildList {

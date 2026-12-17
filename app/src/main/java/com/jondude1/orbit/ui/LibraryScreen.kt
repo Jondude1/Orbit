@@ -11,19 +11,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,11 +47,18 @@ private enum class Filter(val label: String, val test: (Thought) -> Boolean) {
 private enum class Sort(val label: String) { RECENT("Newest"), SPARK("Most spark"), SOON("Coming back soon") }
 
 @Composable
-fun LibraryScreen(wide: Boolean, selectedId: Long?, onSelect: (Long?) -> Unit) {
+fun LibraryScreen(
+    wide: Boolean,
+    selectedId: Long?,
+    onSelect: (Long?) -> Unit,
+    /** The search and the folder live in the shell, so the top bar and side menu can set them. */
+    query: String,
+    onQuery: (String) -> Unit,
+    kind: Kind?,
+    onKind: (Kind?) -> Unit,
+) {
     val all by ThoughtStore.thoughts.collectAsState()
-    var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(Filter.OPEN) }
-    var kind by rememberSaveable { mutableStateOf<Kind?>(null) }
     var sort by rememberSaveable { mutableStateOf(Sort.RECENT) }
 
     val shown = remember(all, query, filter, kind, sort) {
@@ -67,7 +68,7 @@ fun LibraryScreen(wide: Boolean, selectedId: Long?, onSelect: (Long?) -> Unit) {
             .filter { kind == null || it.kind == kind }
             .filter {
                 q.isEmpty() || it.text.lowercase().contains(q) || it.notes.lowercase().contains(q) ||
-                    it.nextStep.lowercase().contains(q) || it.tags.any { tag -> tag.lowercase().contains(q) }
+                    it.nextStep.lowercase().contains(q) || it.visibleTags.any { tag -> tag.lowercase().contains(q) }
             }
             .let { seq ->
                 when (sort) {
@@ -79,33 +80,31 @@ fun LibraryScreen(wide: Boolean, selectedId: Long?, onSelect: (Long?) -> Unit) {
             .toList()
     }
 
+    val edge = if (wide) 4.dp else 16.dp
+
     val list: @Composable (Modifier) -> Unit = { m ->
         Column(m) {
-            Column(Modifier.padding(horizontal = 20.dp).padding(top = 24.dp)) {
-                Text("All thoughts", style = MaterialTheme.typography.headlineMedium)
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    placeholder = { Text("Search ideas, notes, tags") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
+            // On a tablet the search box is in the top bar.
+            if (!wide) {
+                GlassSearchField(
+                    query,
+                    onQuery,
+                    "Search ideas, notes, tags",
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 )
+                Spacer(Modifier.height(10.dp))
             }
-            Spacer(Modifier.height(10.dp))
-            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(contentPadding = PaddingValues(horizontal = edge), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(Filter.entries) { f ->
                     val count = all.count(f.test)
                     FilterChip(selected = filter == f, onClick = { filter = f }, label = { Text("${f.label} $count") })
                 }
             }
-            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(contentPadding = PaddingValues(horizontal = edge), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(Kind.entries) { k ->
                     FilterChip(
                         selected = kind == k,
-                        onClick = { kind = if (kind == k) null else k },
+                        onClick = { onKind(if (kind == k) null else k) },
                         label = { Text(k.label) },
                     )
                 }
@@ -115,7 +114,7 @@ fun LibraryScreen(wide: Boolean, selectedId: Long?, onSelect: (Long?) -> Unit) {
                 }
             }
             LazyColumn(
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 40.dp),
+                contentPadding = PaddingValues(start = edge, end = edge, top = 10.dp, bottom = 40.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f),
             ) {
@@ -132,12 +131,13 @@ fun LibraryScreen(wide: Boolean, selectedId: Long?, onSelect: (Long?) -> Unit) {
     if (wide) {
         Row(Modifier.fillMaxSize()) {
             list(Modifier.weight(0.45f).fillMaxHeight())
-            VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Box(Modifier.weight(0.55f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
+            Spacer(Modifier.width(14.dp))
+            Box(
+                Modifier.weight(0.55f).fillMaxHeight().padding(bottom = 4.dp).glass(RoundedCornerShape(24.dp)),
+                contentAlignment = Alignment.TopCenter,
+            ) {
                 if (selectedId != null && all.any { it.id == selectedId }) {
-                    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-                        ThoughtEditor(selectedId, Modifier.fillMaxSize(), onClose = { onSelect(null) })
-                    }
+                    ThoughtEditor(selectedId, Modifier.fillMaxSize(), onClose = { onSelect(null) })
                 } else {
                     EmptyNote(
                         "Pick a thought",
