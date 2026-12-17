@@ -46,7 +46,7 @@ devices. Devices reach it over Tailscale only.
    [Service]
    User=YOUR_USER
    Environment=ORBIT_DATA=/home/YOUR_USER/orbit-sync
-   Environment=ORBIT_PORT=8766
+   Environment=ORBIT_PORT=8767
    Environment=HA_URL=http://HOME_ASSISTANT:8123
    EnvironmentFile=-/etc/orbit-sync.env
    ExecStart=/usr/bin/python3 /opt/orbit-sync/orbit_sync.py
@@ -61,12 +61,15 @@ devices. Devices reach it over Tailscale only.
    a Home Assistant user that isn't an administrator is enough.
 
 4. `sudo systemctl enable --now orbit-sync`, then from a device on the
-   tailnet: `curl http://NEXUS_TAILSCALE_IP:8766/orbit/me`. It should answer
+   tailnet: `curl http://NEXUS_TAILSCALE_IP:8767/orbit/me`. It should answer
    with your name and role.
 
 The user running the service has to be allowed to run `tailscale whois`
-(the default on Linux). Keep port 8766 off the public internet; Tailscale is
+(the default on Linux). Keep port 8767 off the public internet; Tailscale is
 the only way in.
+
+Port 8766 on Nexus belongs to the Life OS service, so Orbit uses 8767. Before
+you start it, `ss -ltn | grep 8767` should print nothing.
 
 ## What the app calls
 

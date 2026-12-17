@@ -470,7 +470,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Orbit sync service")
     ap.add_argument("--data", default=os.environ.get("ORBIT_DATA", os.path.expanduser("~/orbit-sync")))
     ap.add_argument("--host", default=os.environ.get("ORBIT_HOST", "0.0.0.0"))
-    ap.add_argument("--port", type=int, default=int(os.environ.get("ORBIT_PORT", "8766")))
+    ap.add_argument("--port", type=int, default=int(os.environ.get("ORBIT_PORT", "8767")))
     args = ap.parse_args(argv)
     people = People(os.path.join(args.data, "people.json"))
     app = App(args.data, people, os.environ.get("HA_URL", ""), os.environ.get("HA_TOKEN", ""))

@@ -20,7 +20,11 @@ data class BuildConfigState(
     companion object {
         /** Nexus over Tailscale. Editable in Settings. */
         const val DEFAULT_HUB_URL = "http://100.65.202.81:8765"
-        const val DEFAULT_SYNC_URL = "http://100.65.202.81:8766"
+        /** Port 8767: 8766 on Nexus belongs to the Life OS service. */
+        const val DEFAULT_SYNC_URL = "http://100.65.202.81:8767"
+
+        /** Sync addresses earlier versions used as their default. A device that saved one moves to the new default. */
+        internal val OLD_DEFAULT_SYNC_URLS = setOf("http://100.65.202.81:8766")
     }
 }
 
@@ -43,8 +47,19 @@ object BuildSetup {
         Settings.remove(*RETIRED_KEYS)
         _state.value = BuildConfigState(
             hubUrl = if (Settings.has(HUB_KEY)) Settings.getString(HUB_KEY) else BuildConfigState.DEFAULT_HUB_URL,
-            syncUrl = if (Settings.has(SYNC_KEY)) Settings.getString(SYNC_KEY) else BuildConfigState.DEFAULT_SYNC_URL,
+            syncUrl = savedSyncUrl(),
         )
+    }
+
+    /** The saved sync address, or the default when none is saved or the saved one was an earlier default. */
+    private fun savedSyncUrl(): String {
+        if (!Settings.has(SYNC_KEY)) return BuildConfigState.DEFAULT_SYNC_URL
+        val saved = Settings.getString(SYNC_KEY)
+        if (saved.trim().trimEnd('/') in BuildConfigState.OLD_DEFAULT_SYNC_URLS) {
+            Settings.putString(SYNC_KEY, BuildConfigState.DEFAULT_SYNC_URL)
+            return BuildConfigState.DEFAULT_SYNC_URL
+        }
+        return saved
     }
 
     fun update(block: (BuildConfigState) -> BuildConfigState) {
