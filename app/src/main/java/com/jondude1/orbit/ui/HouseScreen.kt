@@ -147,7 +147,6 @@ private fun HouseOverview(
     LazyColumn(modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item {
             Spacer(Modifier.height(24.dp))
-            Text("House", style = MaterialTheme.typography.headlineMedium)
             SyncLine()
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -76,6 +76,16 @@ android {
     }
 }
 
+// Screenshots for reviews are drawn only when asked: -Porbit.screenshots=true
+tasks.withType<Test>().configureEach {
+    // Robolectric downloads its Android jars itself. Maven Central rate-limits busy build
+    // machines, so it uses Google's copy of Maven Central instead.
+    systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
+    systemProperty("robolectric.dependency.repo.id", "google-maven-central")
+    systemProperty("orbit.screenshots", providers.gradleProperty("orbit.screenshots").getOrElse("false"))
+    systemProperty("orbit.screenshots.dir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
