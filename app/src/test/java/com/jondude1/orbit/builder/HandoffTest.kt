@@ -63,4 +63,24 @@ class HandoffTest {
         assertFalse(BuildSetup.current.aiReady)
         BuildSetup.update { it.copy(hubUrl = BuildConfigState.DEFAULT_HUB_URL) }
     }
+
+    @Test fun aSavedOldSyncDefaultMovesToTheNewPort() {
+        val context = RuntimeEnvironment.getApplication() as Context
+        Settings.init(context)
+        assertTrue(BuildConfigState.DEFAULT_SYNC_URL.endsWith(":8767"))
+
+        // Saved by an earlier version, which wrote the old default whenever Settings changed.
+        Settings.putString("sync.url", "http://100.65.202.81:8766")
+        BuildSetup.init()
+        assertEquals(BuildConfigState.DEFAULT_SYNC_URL, BuildSetup.current.syncUrl)
+        BuildSetup.init()
+        assertEquals(BuildConfigState.DEFAULT_SYNC_URL, BuildSetup.current.syncUrl)
+
+        // An address Jon typed himself stays as he set it.
+        BuildSetup.update { it.copy(syncUrl = "http://nexus:9000") }
+        BuildSetup.init()
+        assertEquals("http://nexus:9000", BuildSetup.current.syncUrl)
+
+        BuildSetup.update { it.copy(syncUrl = BuildConfigState.DEFAULT_SYNC_URL) }
+    }
 }
